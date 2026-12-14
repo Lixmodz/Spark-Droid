@@ -90,6 +90,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import java.io.File
+import java.util.concurrent.TimeUnit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +118,8 @@ import androidx.lifecycle.lifecycleScope
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
+import com.nx.android.domain.environment.EnvironmentSetup
+import com.nx.android.domain.environment.GuestProcessLauncher
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,10 +131,13 @@ import javax.inject.Inject
 class SparkLauncherActivity : ComponentActivity() {
     @Inject lateinit var gameInspector: GameInspector
     @Inject lateinit var prefs: PrefsStore
+    @Inject lateinit var environmentSetup: EnvironmentSetup
+    @Inject lateinit var guestLauncher: GuestProcessLauncher
 
     private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
     private var selectedFolder by mutableStateOf<Uri?>(null)
     private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
+    private var profileStatus by mutableStateOf("Aún no se ha importado el paquete de perfiles.")
 
     companion object {
         private const val TITLE_ID = "010035F022078000"
@@ -143,6 +150,11 @@ class SparkLauncherActivity : ComponentActivity() {
         val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
         setContent {
+            val profilePicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) importProfiles(uri)
+            }
             val folderPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
@@ -183,6 +195,15 @@ class SparkLauncherActivity : ComponentActivity() {
                         Spacer(Modifier.height(8.dp))
                         Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
                         Spacer(Modifier.height(18.dp))
+                        Text("PERFIL DEL JUEGO")
+                        Button(
+                            onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            enabled = environmentSetup.ready,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Importar ZIP de perfiles nx2arm") }
+                        Spacer(Modifier.height(6.dp))
+                        Text(profileStatus)
+                        Spacer(Modifier.height(18.dp))
                         Button(
                             onClick = { inspectSelectedFolder() },
                             enabled = selectedFolder != null,
@@ -208,6 +229,62 @@ class SparkLauncherActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    private fun importProfiles(uri: Uri) {
+        lifecycleScope.launch {
+            profileStatus = "Copiando paquete de perfiles…"
+            try {
+                val staged = withContext(Dispatchers.IO) {
+                    require(environmentSetup.ready) { "Primero debe prepararse el entorno nx2arm." }
+                    require(filesDir.usableSpace >= 1_500_000_000L) {
+                        "Se necesitan al menos 1.5 GB libres para importar el paquete de perfiles."
+                    }
+                    val target = File(filesDir, "spark-droid-profiles-import.zip")
+                    var copied = 0L
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(1024 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                require(copied <= 1_500_000_000L) { "El ZIP supera el límite de 1.5 GB." }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    } ?: error("No se pudo abrir el ZIP seleccionado.")
+                    require(target.length() > 0L) { "El ZIP está vacío." }
+                    target
+                }
+                profileStatus = "Validando e importando perfiles con nx2arm…"
+                val result = withContext(Dispatchers.IO) {
+                    val process = guestLauncher.guest(
+                        listOf("-m", "porter.phone_cli", "profiles", "import", staged.absolutePath)
+                    )
+                    val output = StringBuilder()
+                    val reader = Thread {
+                        runCatching {
+                            process.inputStream.bufferedReader().forEachLine { output.append(it).append('\n') }
+                        }
+                    }.apply { isDaemon = true; start() }
+                    if (!process.waitFor(5, TimeUnit.MINUTES)) {
+                        process.destroyForcibly()
+                        error("La importación superó el límite de cinco minutos.")
+                    }
+                    reader.join(1500)
+                    staged.delete()
+                    val message = output.toString().trim()
+                    require(process.exitValue() == 0) {
+                        message.ifBlank { "nx2arm rechazó el paquete de perfiles." }
+                    }
+                    message
+                }
+                profileStatus = result.ifBlank { "Perfiles importados correctamente." }
+            } catch (error: Exception) {
+                profileStatus = "No se pudo importar el paquete: ${error.message ?: error.javaClass.simpleName}"
             }
         }
     }
