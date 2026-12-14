@@ -16,6 +16,14 @@ if not launcher.is_file() or not stager.is_file():
     fail("Run apply_spark_droid_overlay.py first")
 
 src = launcher.read_text(encoding="utf-8")
+src = src.replace(
+    "import androidx.compose.foundation.layout.Column\n",
+    "import androidx.compose.foundation.layout.Column\nimport androidx.compose.foundation.layout.Row\n"
+)
+src = src.replace(
+    "import kotlinx.coroutines.withTimeout\n",
+    "import kotlinx.coroutines.withTimeout\nimport kotlinx.coroutines.withTimeoutOrNull\n"
+)
 src = src.replace("import com.nx.android.appstate.EnvBuildState\n",
                   "import com.nx.android.appstate.EnvBuildState\nimport com.nx.android.game.GameActivity\n")
 src = src.replace("    @Inject lateinit var gameInspector: GameInspector\n",
