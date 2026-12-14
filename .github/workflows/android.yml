@@ -160,13 +160,25 @@ jobs:
         run: |
           set -euo pipefail
           bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD --edge-ref HEAD
+      - name: Create a profile ZIP containing only Sparking! ZERO
+        shell: bash
+        run: |
+          set -euo pipefail
+          GAME_ID="010035F022078000"
+          SOURCE="third_party/nx2arm/nxnative/dm/games/$GAME_ID"
+          test -f "$SOURCE/game.tsv"
+          mkdir -p "$RUNNER_TEMP/spark-games"
+          cp -a "$SOURCE" "$RUNNER_TEMP/spark-games/$GAME_ID"
+          python3 third_party/nx2arm/devtools/profiles_zip.py \
+            --games "$RUNNER_TEMP/spark-games" \
+            --out "$GITHUB_WORKSPACE/Spark-Droid-Sparking-ZERO-profile.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Spark-Droid-full-payload-and-game-profiles
+          name: Spark-Droid-full-payload-and-Sparking-ZERO-profile
           path: |
             third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
-            third_party/nx2arm/packaging/android-apk/.cache/profiles/*.zip
-            third_party/nx2arm/packaging/android-apk/.cache/profiles/*.json
+            Spark-Droid-Sparking-ZERO-profile.zip
+            Spark-Droid-Sparking-ZERO-profile.json
             third_party/nx2arm/packaging/android-apk/.cache/apk-assets/manifest.json
           if-no-files-found: error
           compression-level: 0
