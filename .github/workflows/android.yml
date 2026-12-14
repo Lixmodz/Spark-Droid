@@ -67,7 +67,11 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           test -n "$SDKMANAGER"
+          set +e
           yes | "$SDKMANAGER" --licenses >/dev/null
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -e
+          test "$LICENSE_STATUS" -eq 0
           "$SDKMANAGER" --install "platform-tools" "platforms;android-37"
       - name: Build upstream Android host without the large runtime payload
         working-directory: third_party/nx2arm/android
