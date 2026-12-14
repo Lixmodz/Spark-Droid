@@ -79,6 +79,8 @@ ui = '''                        when (selectedSection) {
                                 Text("Tiempo: $preparationElapsed", color = Color(0xFF54D5FF))
                                 if (isPorting) {
                                     Text("Etapa " + portState.stageOf + "/" + portState.stages + ": " + portState.stageName, color = Color(0xFF54D5FF))
+                                    if (portState.stageStep.isNotBlank()) Text("Subproceso: " + portState.stageStep, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
+                                    if (portState.stageNote.isNotBlank()) Text("Actividad: " + portState.stageNote, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
                                     LinearProgressIndicator(progress = portState.progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
                                 }
                                 Text(report, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
