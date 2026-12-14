@@ -60,10 +60,14 @@ sin marcar (`[ ]`). Eso significa que existe una referencia/perfil, pero no una 
 - Launcher Android vertical independiente.
 - Selectores SAF para base NSP/XCI, update, DLC y carpeta.
 - Permisos URI persistentes.
-- Preparación local optativa de archivos seleccionados, con comprobación de espacio, progreso y limpieza en caso de error.
-- El staging actual copia archivos seleccionados individualmente; no recorre todavía el contenido de una carpeta SAF.
-- Los nombres y extensiones se conservan para facilitar la inspección upstream.
+- Preparación local optativa de archivos seleccionados y de carpetas SAF, con comprobación de espacio, progreso y limpieza en caso de error.
+- El recorrido de carpetas SAF busca NSP/XCI en subcarpetas, limita el escaneo a 500 archivos y 16 niveles y conserva la jerarquía relativa durante la copia.
+- Los nombres y extensiones se conservan (sanitizando segmentos de ruta) para facilitar la inspección upstream.
 - El inspector real todavía no está conectado. No se muestra un resultado ficticio.
+
+## Contrato de entrada/salida del inspector upstream
+
+La revisión fijada expone `python -m porter.phone_cli inspect <archivo-o-carpeta> --json`. Para la integración de Spark-Droid, el candidato de entrada es la carpeta privada devuelta por `GameFileStager.copy(...)`, no el URI SAF original: el proceso Linux invitado necesita una ruta local legible. El inspector escanea esa carpeta y devuelve JSON con `title_id`, `base`, `updates[]`, `dlc[]`, `profile`, `android`, `versions[]`, `pack`, `supported`, `reason`, `compressed[]` y `experimental`. La inspección no extrae ni convierte paquetes. Si el dump no contiene un ticket o etiqueta de Title ID, upstream puede necesitar una ruta local de claves seleccionada por el usuario; no se deben registrar sus contenidos ni incorporarlas al repositorio. Spark-Droid aún no tiene el guest launcher ni `EnvironmentSetup`, por lo que este contrato describe la integración pendiente y no una función ya disponible.
 
 ## Ruta de integración pendiente
 
