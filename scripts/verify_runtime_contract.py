@@ -31,9 +31,9 @@ spark_main = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/MainActivity.
 preflight = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/RuntimePreflight.kt")
 
 require('id("com.android.application")' in up_build, "nx2arm conserva su plugin Android application")
-require(re.search(r"compileSdk\\s*=\\s*37\\b", up_build) is not None, "nx2arm requiere compileSdk 37")
-require(re.search(r"minSdk\\s*=\\s*28\\b", up_build) is not None, "nx2arm conserva minSdk 28")
-require(re.search(r"targetSdk\\s*=\\s*28\\b", up_build) is not None, "nx2arm conserva targetSdk 28 por su contrato W^X")
+require(re.search(r"compileSdk\s*=\s*37\b", up_build) is not None, "nx2arm requiere compileSdk 37")
+require(re.search(r"minSdk\s*=\s*28\b", up_build) is not None, "nx2arm conserva minSdk 28")
+require(re.search(r"targetSdk\s*=\s*28\b", up_build) is not None, "nx2arm conserva targetSdk 28 por su contrato W^X")
 require('"arm64-v8a"' in up_build, "nx2arm declara ABI arm64-v8a")
 for plugin in (
     'id("org.jetbrains.kotlin.plugin.compose")',
