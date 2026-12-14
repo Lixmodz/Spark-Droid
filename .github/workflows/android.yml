@@ -12,6 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned nx2arm source
+        run: |
+          test -f third_party/nx2arm/android/app/build.gradle.kts
+          test -f third_party/nx2arm/android/app/src/main/java/com/nx/android/data/PortInspector.kt
+          test -f third_party/nx2arm/packaging/android-apk/build_apk.sh
+          git -C third_party/nx2arm rev-parse HEAD
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
