@@ -147,3 +147,29 @@ No se modifica todavía la versión de Gradle ni el manifiesto del Launcher: un 
 Se añadió una acción de diagnóstico que comprueba cuatro prerrequisitos observables desde la APK final: ABI `arm64-v8a`, directorio privado `files/rootfs`, directorio `files/tool` y presencia de `libadrenotools.so` en el directorio nativo de la aplicación. El resultado se escribe en el registro de Spark-Droid.
 
 Estas comprobaciones solo indican si existen los elementos esperados. No inspeccionan su integridad, no ejecutan procesos Linux y no sustituyen `EnvironmentSetup.ready`. El diagnóstico se mantiene deliberadamente separado del botón Jugar, que sigue bloqueado hasta integrar el host real.
+
+
+## Contrato confirmado del runtime upstream (auditoría de código)
+
+Se revisaron las implementaciones reales de `EnvironmentSetup`, `GuestProcessLauncher`, `PortInspector`, `PortRunner` y `AppPaths` en el pin upstream. El contrato mínimo que Spark-Droid debe integrar es:
+
+- `EnvironmentSetup`: expone `ready` y `lastCheck`; además `needsRebuild()`, `rebuild(onProgress)` y `patchInterpreters()`. No basta con comprobar que existan las carpetas `rootfs` y `tool`: el entorno debe declarar que está preparado y poder reconstruirse.
+- `GuestProcessLauncher`: expone `guestEnv()` y `guest(args, extra)`. Es la frontera que inicia Python dentro del Linux guest; no se debe reemplazar por `Runtime.exec("python")` del Android host.
+- `AppPaths`: define las rutas privadas compartidas (`rootfs`, `tool`, `configs`, `home`, `nx2a`, `tmp`, `ports`, `work`, `runtimes` y `mods`). Spark-Droid debe usar una única instancia coherente para staging, entorno, perfiles y salida.
+- `PortInspector`: exige `environment.ready == true`, ejecuta `-m porter.phone_cli inspect <ruta> --json` en el guest, puede pasar una ruta de claves seleccionada localmente y aplica un timeout de 90 segundos. La salida JSON se decodifica con `GameInfoJson`; errores, timeout y entorno no listo son estados distintos.
+- `PortRunner`: inicia `-m porter.phone_cli port ... --progress json --app`, administra el proceso, combina stdout/stderr, propaga el código de salida y permite cancelar. La pantalla no debe tratar la creación del proceso como éxito: solo un código de salida correcto y la salida final esperada pueden marcar el port como completado.
+
+### Pipeline de empaquetado: dependencias no opcionales
+
+La inspección del script `packaging/android-apk/build_apk.sh` confirma que el APK funcional necesita preparar, antes de Gradle, el rootfs ARM64, toolchain/NDK y glslc, árbol de herramientas Python, herramientas C# precompiladas y loader Vulkan `libadrenotools.so`. El script usa además `gh`, Python 3.11+ y un JDK compatible. La opción `--no-payload` omite deliberadamente el entorno y solo sirve para compilar el host si el dispositivo ya tiene el payload desplegado; no es un modo de distribución funcional.
+
+### Orden de implementación obligatorio
+
+1. **Base de compilación**: alinear wrapper, AGP, Kotlin/Compose, KSP y Hilt con la revisión upstream en un cambio aislado; mantener una sola app y conservar `com.lixmodz.sparkdroid`.
+2. **Host y manifiesto**: integrar `NxApp`, módulos Hilt, servicios, providers, permisos y bibliotecas JNI; revisar cada componente y mantener la Activity/flujo visual Spark-Droid en vertical.
+3. **Entorno real**: incorporar el instalador/desplegador de payload y `EnvironmentSetup`; añadir un diagnóstico que ejecute una comprobación real del guest, no solo `File.exists()`.
+4. **Inspector real**: conectar la carpeta privada staging con `PortInspector`; mostrar Title ID, base, updates, DLC, perfil, estado Android y motivo devuelto por el JSON. No mostrar compatibilidad inferida por extensión o nombre.
+5. **Port y salida**: conectar `PortRunner`, progreso/cancelación, código de salida y ubicación del resultado. Mantener Jugar deshabilitado hasta completar esta fase.
+6. **Prueba de dispositivo**: instalar la APK Spark-Droid resultante en ARM64, comprobar primer despliegue, ejecutar inspector y después un caso de port de prueba permitido. La compilación CI no sustituye esta prueba.
+
+**Estado al cierre de esta auditoría:** el Launcher conserva selección y staging SAF, y el CI comprueba el host fuente upstream por separado. Ninguna de las interfaces anteriores está todavía integrada en Spark-Droid; el inspector, el guest y el port siguen pendientes. No se cambia el estado del botón Jugar.
