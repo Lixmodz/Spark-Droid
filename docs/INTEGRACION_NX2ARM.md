@@ -35,3 +35,17 @@ aparece sin marcar (`[ ]`). El propio documento explica que una fila sin marcar 
 ## Bloqueo actual
 
 Spark-Droid todavía es una interfaz Android independiente. No contiene el payload, el intérprete invitado, el porter Python, el host nativo ni el servicio de entorno de nx2arm. La integración completa no se puede resolver añadiendo únicamente una llamada Kotlin a `porter.phone_cli`.
+
+
+## Avance de preparación local (commit de la rama)
+
+- `GameFileStager.kt` copia explícitamente los NSP/XCI elegidos a una carpeta privada de la app.
+- Conserva los nombres y extensiones de los dumps para que el escáner upstream pueda reconocerlos; si hay nombres repetidos, añade un sufijo antes de la extensión.
+- La copia es opt-in, avisa del espacio adicional, comprueba el espacio disponible y muestra progreso.
+- El resultado es una carpeta con los archivos seleccionados. Esa carpeta es la entrada prevista para `porter.phone_cli inspect <carpeta> --json` y después para el comando `port`, una vez que el entorno invitado esté integrado.
+- El selector de carpeta SAF todavía no recorre ni copia su contenido. Por ahora deben seleccionarse los archivos NSP/XCI individuales.
+- No se ejecuta todavía el inspector: la APK no incluye Python, payload, guest launcher ni el runtime requerido. No se muestra un resultado ficticio.
+
+### Siguiente requisito para integración real
+
+Incorporar el payload Android upstream de forma reproducible y compatible con GPL-3.0, incluyendo su proceso de extracción/verificación y las clases que gestionan el rootfs y el guest process. Después, conectar la ruta de la carpeta preparada al inspector y decodificar su JSON en la interfaz. El build Gradle actual solo produce el launcher y no puede validar por sí solo el runtime.
