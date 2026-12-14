@@ -28,6 +28,7 @@ up_manifest = read(UPSTREAM / "android/app/src/main/AndroidManifest.xml")
 spark_build = read(ROOT / "app/build.gradle.kts")
 spark_manifest = read(ROOT / "app/src/main/AndroidManifest.xml")
 spark_main = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/MainActivity.kt")
+preflight = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/RuntimePreflight.kt")
 
 require('id("com.android.application")' in up_build, "nx2arm conserva su plugin Android application")
 require(re.search(r"compileSdk\s*=\s*37\b", up_build) is not None, "nx2arm requiere compileSdk 37")
@@ -66,4 +67,8 @@ require('applicationId = "com.nx.arm"' not in spark_build,
         "no se crea una segunda identidad instalable com.nx.arm")
 require("motor no integrado" in spark_main.lower(),
         "la acción de jugar sigue bloqueada mientras falta el motor")
+require('button("Diagnóstico estático del motor")' in spark_main,
+        "Launcher expone el diagnóstico estático del runtime")
+require("EnvironmentSetup" in preflight and "does not" not in preflight,
+        "preflight declara que las comprobaciones son estáticas y no sustituyen EnvironmentSetup")
 print("PASS: contrato de migración verificado. Esto NO certifica payload, inspección ni ejecución del juego.")
