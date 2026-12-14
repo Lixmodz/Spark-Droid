@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full_payload:
+        description: 'Build the APK with the full runtime and create the separate nx2arm profiles ZIP'
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -112,3 +118,55 @@ jobs:
           name: Spark-Droid-upstream-host-no-payload
           path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  full-payload:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_payload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "ndk;27.2.12479018"
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
+      - name: Apply Spark-Droid launcher overlay
+        run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Build APK with the complete nx2arm runtime payload
+        working-directory: third_party/nx2arm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD --edge-ref HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spark-Droid-full-payload-and-game-profiles
+          path: |
+            third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+            third_party/nx2arm/packaging/android-apk/.cache/profiles/*.zip
+            third_party/nx2arm/packaging/android-apk/.cache/profiles/*.json
+            third_party/nx2arm/packaging/android-apk/.cache/apk-assets/manifest.json
+          if-no-files-found: error
+          compression-level: 0
