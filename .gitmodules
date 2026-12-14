@@ -1,0 +1,4 @@
+[submodule "third_party/nx2arm"]
+	path = third_party/nx2arm
+	url = https://github.com/zFitness/nx2arm.git
+	branch = arm-quick

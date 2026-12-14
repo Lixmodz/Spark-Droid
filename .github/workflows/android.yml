@@ -1,0 +1,187 @@
+name: Android APK
+on:
+  push:
+    branches: [main, android-launcher-foundation]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_payload:
+        description: 'Build the APK with the full runtime and create the separate nx2arm profiles ZIP'
+        required: true
+        default: false
+        type: boolean
+concurrency:
+  group: spark-droid-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verify-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned nx2arm runtime source
+        shell: bash
+        run: |
+          set -euo pipefail
+          UPSTREAM=third_party/nx2arm
+          EXPECTED=ac679f3aa1a3d6b41d590e409c692a04e8734bf5
+          ACTUAL="$(git -C "$UPSTREAM" rev-parse HEAD)"
+          test "$ACTUAL" = "$EXPECTED"
+          for file in \
+            android/app/build.gradle.kts \
+            android/app/src/main/AndroidManifest.xml \
+            android/app/src/main/java/com/nx/android/MainActivity.kt \
+            android/app/src/main/java/com/nx/android/NxApp.kt \
+            android/app/src/main/java/com/nx/android/PortService.kt \
+            android/app/src/main/java/com/nx/android/ExportService.kt \
+            android/app/src/main/java/com/nx/android/data/PortInspector.kt \
+            android/app/src/main/java/org/nx2a/GameFiles.java \
+            porter/phone_cli.py \
+            porter/phone_port.py \
+            packaging/android-apk/build_apk.sh \
+            packaging/android-apk/build_assets.py \
+            packaging/android-apk/build_toolchain.py \
+            packaging/android-apk/build_nx_extract.py \
+            packaging/android-apk/build_adrenotools.py; do
+            test -f "$UPSTREAM/$file" || { echo "Missing upstream runtime component: $file"; exit 1; }
+          done
+          bash -n "$UPSTREAM/packaging/android-apk/build_apk.sh"
+          python3 -m py_compile \
+            "$UPSTREAM/porter/phone_cli.py" \
+            "$UPSTREAM/porter/phone_port.py" \
+            "$UPSTREAM/packaging/android-apk/build_assets.py" \
+            "$UPSTREAM/packaging/android-apk/build_toolchain.py" \
+            "$UPSTREAM/packaging/android-apk/build_nx_extract.py" \
+            "$UPSTREAM/packaging/android-apk/build_adrenotools.py" \
+            scripts/verify_runtime_contract.py \
+            scripts/apply_spark_droid_overlay.py
+          python3 scripts/verify_runtime_contract.py
+          echo "Verified nx2arm source pin: $ACTUAL"
+          echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
+
+  upstream-host-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0"
+          # Android 17 publishes platform 37.0, while this pinned AGP build
+          # resolves compileSdk 37 using the legacy android-37 directory name.
+          test -d "$SDK_ROOT/platforms/android-37.0"
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+          test -f "$SDK_ROOT/platforms/android-37/android.jar"
+      - name: Build upstream Android host without the large runtime payload
+        working-directory: third_party/nx2arm/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug -PnoPayload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nx2arm-upstream-host-smoke-only
+          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Apply Spark-Droid portrait launcher to the upstream host
+        run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Build the single Spark-Droid host APK (without the large runtime payload)
+        working-directory: third_party/nx2arm/android
+        run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spark-Droid-upstream-host-no-payload
+          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  full-payload:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_payload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "ndk;27.2.12479018"
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
+      - name: Apply Spark-Droid launcher overlay
+        run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Build APK with the complete nx2arm runtime payload
+        working-directory: third_party/nx2arm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD --edge-ref HEAD
+      - name: Create a profile ZIP containing only Sparking! ZERO
+        shell: bash
+        run: |
+          set -euo pipefail
+          GAME_ID="010035F022078000"
+          SOURCE="third_party/nx2arm/nxnative/dm/games/$GAME_ID"
+          test -f "$SOURCE/game.tsv"
+          mkdir -p "$RUNNER_TEMP/spark-games"
+          cp -a "$SOURCE" "$RUNNER_TEMP/spark-games/$GAME_ID"
+          python3 third_party/nx2arm/devtools/profiles_zip.py \
+            --games "$RUNNER_TEMP/spark-games" \
+            --out "$GITHUB_WORKSPACE/Spark-Droid-Sparking-ZERO-profile.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spark-Droid-full-payload-and-Sparking-ZERO-profile
+          path: |
+            third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+            Spark-Droid-Sparking-ZERO-profile.zip
+            Spark-Droid-Sparking-ZERO-profile.json
+            third_party/nx2arm/packaging/android-apk/.cache/apk-assets/manifest.json
+          if-no-files-found: error
+          compression-level: 0

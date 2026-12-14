@@ -1,0 +1,528 @@
+#!/usr/bin/env python3
+"""Apply the Spark-Droid portrait launcher overlay to the pinned nx2arm Android host.
+
+This deliberately keeps nx2arm's namespace, application graph, services, Hilt setup and
+landscape game Activity intact. It changes only the app label/launcher entry point and
+adds a portrait front page that hands off to the existing host library.
+"""
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST = ROOT / "third_party" / "nx2arm" / "android" / "app" / "src" / "main"
+MANIFEST = HOST / "AndroidManifest.xml"
+STRINGS = HOST / "res" / "values" / "strings.xml"
+BUILD = ROOT / "third_party" / "nx2arm" / "android" / "app" / "build.gradle.kts"
+SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
+
+def fail(message: str) -> None:
+    print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+if not MANIFEST.is_file() or not STRINGS.is_file() or not BUILD.is_file():
+    fail("nx2arm host files are missing; initialize the pinned submodule first")
+
+# Keep the single installed package identity requested for Spark-Droid. The Kotlin namespace
+# remains com.nx.android because upstream source packages and generated R references use it.
+build_gradle = BUILD.read_text(encoding="utf-8")
+app_id_pattern = r'applicationId\s*=\s*"com\.nx\.arm"'
+if not re.search(app_id_pattern, build_gradle):
+    if 'applicationId = "com.lixmodz.sparkdroid"' not in build_gradle:
+        fail("upstream applicationId changed; review package migration before building")
+else:
+    build_gradle, count = re.subn(app_id_pattern, 'applicationId = "com.lixmodz.sparkdroid"', build_gradle, count=1)
+    if count != 1:
+        fail("could not safely change the Android applicationId")
+    BUILD.write_text(build_gradle, encoding="utf-8")
+
+manifest = MANIFEST.read_text(encoding="utf-8")
+strings = STRINGS.read_text(encoding="utf-8")
+
+if 'android:name=".SparkLauncherActivity"' not in manifest:
+    activity = re.search(
+        r'(<activity\s+android:name="\.MainActivity"[^>]*>)([\s\S]*?)(</activity>)',
+        manifest,
+    )
+    if not activity:
+        fail("could not locate the upstream MainActivity declaration")
+    body = activity.group(2)
+    launcher_filter = re.compile(
+        r'\s*<intent-filter>\s*<action android:name="android.intent.action.MAIN"\s*/>\s*'
+        r'<category android:name="android.intent.category.LAUNCHER"\s*/>\s*</intent-filter>',
+        re.MULTILINE,
+    )
+    updated_body, count = launcher_filter.subn("", body, count=1)
+    if count != 1:
+        fail("could not safely move the launcher intent away from MainActivity")
+    manifest = manifest[:activity.start(2)] + updated_body + manifest[activity.end(2):]
+    launcher = '''
+        <!-- Spark-Droid owns the portrait entry screen; the upstream game Activity stays landscape. -->
+        <activity
+            android:name=".SparkLauncherActivity"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+'''
+    manifest = manifest.replace("</application>", launcher + "    </application>", 1)
+    MANIFEST.write_text(manifest, encoding="utf-8")
+
+if not re.search(r'<string name="app_name"[^>]*>.*?</string>', strings, re.DOTALL):
+    fail("could not locate app_name in upstream strings.xml")
+strings = re.sub(
+    r'(<string name="app_name"[^>]*>).*?(</string>)',
+    r'\1Spark-Droid\2',
+    strings,
+    count=1,
+    flags=re.DOTALL,
+)
+STRINGS.write_text(strings, encoding="utf-8")
+
+SOURCE.parent.mkdir(parents=True, exist_ok=True)
+SOURCE.write_text("""package com.nx.android
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import java.io.File
+import java.util.concurrent.TimeUnit
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.nx.android.data.PrefsStore
+import com.nx.android.domain.GameInspector
+import com.nx.android.domain.GameRead
+import com.nx.android.domain.environment.EnvironmentSetup
+import com.nx.android.domain.environment.GuestProcessLauncher
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/** Portrait Spark-Droid screen with SAF staging and the real upstream porter inspector. */
+@AndroidEntryPoint
+class SparkLauncherActivity : ComponentActivity() {
+    @Inject lateinit var gameInspector: GameInspector
+    @Inject lateinit var prefs: PrefsStore
+    @Inject lateinit var environmentSetup: EnvironmentSetup
+    @Inject lateinit var guestLauncher: GuestProcessLauncher
+
+    private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
+    private var selectedFolder by mutableStateOf<Uri?>(null)
+    private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
+    private var profileStatus by mutableStateOf("Aún no se ha importado el paquete de perfiles.")
+    private var stagedGameFile by mutableStateOf<File?>(null)
+    private var canPortGame by mutableStateOf(false)
+    private var experimentalPort by mutableStateOf(false)
+    private var isPorting by mutableStateOf(false)
+
+    companion object {
+        private const val TITLE_ID = "010035F022078000"
+        private const val PREFS = "spark_launcher"
+        private const val TREE_URI = "game_tree_uri"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
+        setContent {
+            val profilePicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) importProfiles(uri)
+            }
+            val folderPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree()
+            ) { uri ->
+                if (uri != null) {
+                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                    selectedFolder = uri
+                    folderPrefs.edit().putString(TREE_URI, uri.toString()).apply()
+                    status = "Carpeta seleccionada. Aún falta inspeccionar su contenido."
+                    report = "Inspección pendiente."
+                    stagedGameFile = null
+                    canPortGame = false
+                }
+            }
+
+            MaterialTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("SPARK-DROID", style = MaterialTheme.typography.headlineLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text("DRAGON BALL: Sparking! ZERO", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Nintendo Switch · Title ID $TITLE_ID")
+                        Spacer(Modifier.height(22.dp))
+                        Text("ARCHIVOS DEL JUEGO", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { folderPicker.launch(selectedFolder) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (selectedFolder == null) "Seleccionar carpeta del juego" else "Cambiar carpeta")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
+                        Spacer(Modifier.height(18.dp))
+                        Text("PERFIL DEL JUEGO")
+                        Button(
+                            onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            enabled = environmentSetup.ready,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Importar ZIP de perfiles nx2arm") }
+                        Spacer(Modifier.height(6.dp))
+                        Text(profileStatus)
+                        Spacer(Modifier.height(18.dp))
+                        Button(
+                            onClick = { inspectSelectedFolder() },
+                            enabled = selectedFolder != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Preparar e inspeccionar archivos") }
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { prepareGameWithNx2arm() },
+                            enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm")
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("ESTADO", style = MaterialTheme.typography.titleMedium)
+                        Text(status)
+                        Spacer(Modifier.height(12.dp))
+                        Text("RESULTADO DEL INSPECTOR", style = MaterialTheme.typography.titleMedium)
+                        Text(report)
+                        Spacer(Modifier.height(20.dp))
+                        Button(
+                            onClick = {
+                                startActivity(Intent(this@SparkLauncherActivity, MainActivity::class.java))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Abrir configuración del motor nx2arm") }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "El inspector usa el porter real de nx2arm. La validación del Title ID no " +
+                                "significa que el juego ya sea compatible ni que pueda ejecutarse."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun importProfiles(uri: Uri) {
+        lifecycleScope.launch {
+            profileStatus = "Copiando paquete de perfiles…"
+            try {
+                val staged = withContext(Dispatchers.IO) {
+                    require(environmentSetup.ready) { "Primero debe prepararse el entorno nx2arm." }
+                    require(filesDir.usableSpace >= 1_500_000_000L) {
+                        "Se necesitan al menos 1.5 GB libres para importar el paquete de perfiles."
+                    }
+                    val target = File(filesDir, "spark-droid-profiles-import.zip")
+                    var copied = 0L
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(1024 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                require(copied <= 1_500_000_000L) { "El ZIP supera el límite de 1.5 GB." }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    } ?: error("No se pudo abrir el ZIP seleccionado.")
+                    require(target.length() > 0L) { "El ZIP está vacío." }
+                    target
+                }
+                profileStatus = "Validando e importando perfiles con nx2arm…"
+                val result = withContext(Dispatchers.IO) {
+                    val process = guestLauncher.guest(
+                        listOf("-m", "porter.phone_cli", "profiles", "import", staged.absolutePath)
+                    )
+                    val output = StringBuilder()
+                    val reader = Thread {
+                        runCatching {
+                            process.inputStream.bufferedReader().forEachLine { output.append(it).append('\\n') }
+                        }
+                    }.apply { isDaemon = true; start() }
+                    if (!process.waitFor(5, TimeUnit.MINUTES)) {
+                        process.destroyForcibly()
+                        error("La importación superó el límite de cinco minutos.")
+                    }
+                    reader.join(1500)
+                    staged.delete()
+                    val message = output.toString().trim()
+                    require(process.exitValue() == 0) {
+                        message.ifBlank { "nx2arm rechazó el paquete de perfiles." }
+                    }
+                    message
+                }
+                profileStatus = result.ifBlank { "Perfiles importados correctamente." }
+            } catch (error: Exception) {
+                profileStatus = "No se pudo importar el paquete: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+    }
+
+    private fun prepareGameWithNx2arm() {
+        val game = stagedGameFile ?: return
+        if (!canPortGame || !environmentSetup.ready || isPorting) return
+        lifecycleScope.launch {
+            isPorting = true
+            status = if (experimentalPort) {
+                "Iniciando preparación experimental con nx2arm…"
+            } else {
+                "Iniciando preparación del juego con nx2arm…"
+            }
+            report = "El porter está trabajando. No cierres la aplicación mientras prepara el juego."
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val args = mutableListOf(
+                        "-m", "porter.phone_cli", "port", game.absolutePath,
+                        "-k", prefs.keys, "--progress", "json", "--app"
+                    )
+                    if (experimentalPort) args += "--experimental"
+                    val process = guestLauncher.guest(args)
+                    val tail = ArrayDeque<String>()
+                    process.inputStream.bufferedReader().use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            tail.addLast(line)
+                            while (tail.size > 14) tail.removeFirst()
+                            val visible = tail.joinToString("\\n")
+                            withContext(Dispatchers.Main) {
+                                report = visible
+                                status = "Preparando juego… el progreso detallado aparece abajo."
+                            }
+                        }
+                    }
+                    val code = process.waitFor()
+                    code to tail.joinToString("\\n")
+                }
+                if (result.first == 0) {
+                    status = "Preparación terminada. Abre la biblioteca nx2arm para comprobar el paquete."
+                    report = result.second.ifBlank { "nx2arm terminó sin devolver líneas de salida." }
+                } else {
+                    status = "nx2arm no pudo terminar la preparación (código ${result.first})."
+                    report = result.second.ifBlank { "No se recibió un diagnóstico adicional." }
+                }
+            } catch (error: Exception) {
+                status = "No se pudo iniciar el porter nx2arm."
+                report = error.message ?: error.javaClass.simpleName
+            } finally {
+                isPorting = false
+            }
+        }
+    }
+
+    private fun inspectSelectedFolder() {
+        val tree = selectedFolder ?: return
+        lifecycleScope.launch {
+            status = "Buscando archivos NSP/XCI en la carpeta…"
+            report = "Preparando copia privada para el inspector."
+            try {
+                val staged = withContext(Dispatchers.IO) {
+                    SparkGameStager.stage(this@SparkLauncherActivity, tree) { done, total ->
+                        runOnUiThread {
+                            status = if (total > 0L) {
+                                "Copiando archivos: ${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                            } else {
+                                "Copiando archivos: ${done / (1024 * 1024)} MB"
+                            }
+                        }
+                    }
+                }
+                stagedGameFile = staged
+                canPortGame = false
+                status = "Archivos preparados. Ejecutando inspector nx2arm…"
+                when (val result = gameInspector.inspect(staged.absolutePath, prefs.keys, "")) {
+                    is GameRead.Failed -> {
+                        status = when (result.kind) {
+                            GameRead.Kind.ENV_NOT_READY -> "El entorno nx2arm todavía no está preparado."
+                            GameRead.Kind.TIMEOUT -> "El inspector superó el tiempo límite."
+                            GameRead.Kind.NO_ANSWER -> "El inspector no devolvió un resultado."
+                            else -> "El inspector encontró un problema."
+                        }
+                        canPortGame = false
+                        report = result.message.ifBlank { "No se recibió información del porter." }
+                    }
+                    is GameRead.Report -> {
+                        val info = result.info
+                        val matches = info.titleId.equals(TITLE_ID, ignoreCase = true)
+                        experimentalPort = !info.supported && info.experimental
+                        canPortGame = matches && (info.supported || info.experimental)
+                        status = if (matches) "Title ID confirmado: coincide con Sparking! ZERO."
+                            else "El contenido inspeccionado no coincide con el Title ID esperado."
+                        report = buildString {
+                            appendLine("Nombre: ${info.name.ifBlank { "No identificado" }}")
+                            appendLine("Title ID detectado: ${info.titleId.ifBlank { "No disponible" }}")
+                            appendLine("Perfil Android: ${info.status}")
+                            appendLine("Compatible según perfil: ${info.supported}")
+                            appendLine("Experimental: ${info.experimental}")
+                            appendLine("Versión de paquete: ${info.packVersion.ifBlank { "No disponible" }}")
+                            appendLine("Actualizaciones encontradas: ${info.updates.size}")
+                            info.updates.forEach { appendLine("  • ${it.version} · ${it.name}") }
+                            appendLine("DLC encontrados: ${info.dlc.size}")
+                            if (info.reason.isNotBlank()) appendLine("Motivo: ${info.reason}")
+                            if (!matches) appendLine("La ejecución queda bloqueada por discrepancia de identidad.")
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                canPortGame = false
+                status = "No se pudo preparar o inspeccionar la carpeta."
+                report = error.message ?: error.javaClass.simpleName
+            }
+        }
+    }
+}
+""", encoding="utf-8")
+STAGER = HOST / "java" / "com" / "nx" / "android" / "SparkGameStager.kt"
+STAGER.write_text("""package com.nx.android
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+import java.io.FileOutputStream
+
+/** SAF folder copier for the single-game launcher. Keeps relative paths and rejects unsafe paths. */
+object SparkGameStager {
+    private data class Item(val uri: Uri, val relativePath: String)
+    private const val MAX_FILES = 500
+    private const val MAX_DEPTH = 16
+
+    fun stage(context: Context, tree: Uri, onProgress: (Long, Long) -> Unit): File {
+        val items = collect(context, tree)
+        require(items.isNotEmpty()) { "No se encontraron archivos NSP/XCI en la carpeta seleccionada." }
+        val total = items.sumOf { sizeOf(context, it.uri) ?: 0L }
+        val destination = File(context.filesDir, "spark-droid-source")
+        if (destination.exists() && !destination.deleteRecursively()) {
+            throw IllegalStateException("No se pudo limpiar la copia anterior.")
+        }
+        require(destination.mkdirs()) { "No se pudo crear el almacenamiento privado." }
+        var copied = 0L
+        try {
+            val used = mutableSetOf<String>()
+            items.forEachIndexed { index, item ->
+                val segments = item.relativePath.split('/', '\\\\')
+                    .filter { it.isNotBlank() && it != "." && it != ".." }
+                    .map { it.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "file" } }
+                    .toMutableList()
+                require(segments.isNotEmpty()) { "Ruta vacía en el proveedor de documentos." }
+                var relative = segments.joinToString("/")
+                if (!used.add(relative.lowercase())) {
+                    val last = segments.last()
+                    segments[segments.lastIndex] = "${last.substringBeforeLast('.', last)}_$index.${last.substringAfterLast('.', "nsp")}"
+                    relative = segments.joinToString("/")
+                    require(used.add(relative.lowercase())) { "Hay nombres de archivo duplicados." }
+                }
+                val output = File(destination, relative)
+                require(output.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
+                    "Ruta de destino no válida."
+                }
+                output.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("No se pudo crear una subcarpeta.") }
+                val input = context.contentResolver.openInputStream(item.uri)
+                    ?: error("Android no pudo abrir ${item.relativePath}.")
+                input.use { source ->
+                    FileOutputStream(output).use { sink ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val n = source.read(buffer)
+                            if (n < 0) break
+                            sink.write(buffer, 0, n)
+                            copied += n
+                            onProgress(copied, total)
+                        }
+                        sink.fd.sync()
+                    }
+                }
+            }
+            return destination
+        } catch (e: Exception) {
+            destination.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun collect(context: Context, tree: Uri): List<Item> {
+        val result = mutableListOf<Item>()
+        val visited = mutableSetOf<String>()
+        fun visit(parentId: String, depth: Int, prefix: String) {
+            require(depth <= MAX_DEPTH) { "La carpeta supera el límite de profundidad ($MAX_DEPTH)." }
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            context.contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idCol) ?: continue
+                    if (!visited.add(id)) continue
+                    val name = cursor.getString(nameCol) ?: "archivo"
+                    val path = if (prefix.isBlank()) name else "$prefix/$name"
+                    if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        visit(id, depth + 1, path)
+                    } else if (name.substringAfterLast('.', "").lowercase() in setOf("nsp", "xci")) {
+                        result += Item(DocumentsContract.buildDocumentUriUsingTree(tree, id), path)
+                        require(result.size <= MAX_FILES) { "La carpeta contiene más de $MAX_FILES archivos NSP/XCI." }
+                    }
+                }
+            } ?: error("Android no pudo leer el contenido de la carpeta.")
+        }
+        visit(DocumentsContract.getTreeDocumentId(tree), 0, "")
+        return result
+    }
+
+    private fun sizeOf(context: Context, uri: Uri): Long? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+        }
+    }.getOrNull()
+}
+""", encoding="utf-8")
+
+print("[spark-overlay] Applied portrait Spark-Droid entry screen; upstream runtime components were left intact.")

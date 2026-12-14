@@ -1,0 +1,394 @@
+package com.lixmodz.sparkdroid
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.ProgressDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.View
+import android.widget.*
+import android.graphics.Color
+import android.graphics.Typeface
+
+class MainActivity : Activity() {
+    private lateinit var status: TextView
+    private lateinit var baseLabel: TextView
+    private lateinit var updateLabel: TextView
+    private lateinit var dlcLabel: TextView
+    private lateinit var folderLabel: TextView
+    private lateinit var log: TextView
+    private var base: Uri? = null
+    private var update: Uri? = null
+    private var gameFolder: Uri? = null
+    private val dlcs = mutableListOf<Uri>()
+
+    companion object {
+        private const val BASE = 10
+        private const val UPDATE = 11
+        private const val DLC = 12
+        private const val FOLDER = 13
+        private const val PREFS = "spark_droid_selection"
+        private const val TITLE_ID = "010035F022078000"
+        private const val VERSION = "2.0.76"
+        private val GAME_EXTENSIONS = setOf("nsp", "xci")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(8, 13, 25)
+        window.navigationBarColor = Color.rgb(8, 13, 25)
+        createUi()
+        restoreSelection()
+        addLog("Spark-Droid iniciado · " + TITLE_ID + " · perfil " + VERSION)
+        addLog("Motor nx2Arm pendiente: todavía no se inspeccionan ni ejecutan archivos.")
+    }
+
+    private fun createUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(20))
+            setBackgroundColor(Color.rgb(8, 13, 25))
+        }
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(body)
+        body.addView(label("SPARK-DROID", 28, Color.WHITE, true))
+        body.addView(label("DRAGON BALL: Sparking! ZERO", 17, Color.rgb(104, 220, 255), true))
+        body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
+        body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
+        body.addView(card("COMPATIBILIDAD", "NO PORTADO A ANDROID en la lista upstream arm-quick. Existe un perfil, pero no una configuración Android confirmada. Un intento futuro sería experimental; no se garantiza que arranque."))
+        status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
+        body.addView(status)
+        body.addView(section("ARCHIVOS DEL JUEGO"))
+        baseLabel = label("Juego base: no seleccionado", 14, Color.LTGRAY); body.addView(baseLabel)
+        body.addView(button("Seleccionar NSP / XCI base") { pick(BASE) })
+        updateLabel = label("Actualización: no seleccionada", 14, Color.LTGRAY); body.addView(updateLabel)
+        body.addView(button("Seleccionar actualización") { pick(UPDATE) })
+        dlcLabel = label("DLC: ninguno seleccionado", 14, Color.LTGRAY); body.addView(dlcLabel)
+        body.addView(button("Añadir uno o varios DLC") { pick(DLC) })
+        body.addView(button("Borrar lista de DLC") {
+            dlcs.clear()
+            saveSelection()
+            refreshLabels()
+            addLog("Lista de DLC limpiada.")
+        })
+        folderLabel = label("Carpeta del juego: no seleccionada", 14, Color.LTGRAY); body.addView(folderLabel)
+        body.addView(button("Seleccionar carpeta del juego") { pickFolder() })
+        body.addView(section("VALIDACIÓN"))
+        body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. El inspector real de nx2arm requiere integrar primero su entorno Linux, porter Python y herramientas nativas. Consulta docs/INTEGRACION_NX2ARM.md.", 13, Color.LTGRAY))
+        body.addView(button("Diagnóstico estático del motor") { diagnoseRuntime() })
+        body.addView(button("Comprobar selección") { validate() })
+        body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
+        body.addView(button("Preparar / Jugar · motor pendiente") {
+            status.text = "Estado: motor no integrado"
+            addLog("Inicio bloqueado: falta integrar el entorno, inspector y motor nx2arm.")
+        })
+        body.addView(section("REGISTRO"))
+        log = label("", 12, Color.rgb(190, 205, 225)); body.addView(log)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun pick(kind: Int) {
+        val title = when (kind) {
+            BASE -> "Seleccionar dump propio del juego base"
+            UPDATE -> "Seleccionar archivo propio de actualización"
+            else -> "Seleccionar uno o varios archivos propios de DLC"
+        }
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_TITLE, title)
+            if (kind == DLC) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(i, kind)
+    }
+
+    private fun pickFolder() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(i, FOLDER)
+    }
+
+    @Deprecated("Platform document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        val selected = mutableListOf<Uri>()
+        data.data?.let { selected.add(it) }
+        data.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) selected.add(clip.getItemAt(index).uri)
+        }
+        if (selected.isEmpty()) {
+            addLog("Android no devolvió ningún archivo ni carpeta; selección cancelada.")
+            return
+        }
+
+        selected.distinct().forEach { uri ->
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                addLog("Aviso: Android no permitió conservar el permiso para " + name(uri) + ".")
+            }
+        }
+
+        when (requestCode) {
+            BASE -> {
+                val uri = selected.first()
+                if (!hasSupportedExtension(uri)) {
+                    addLog("Formato no admitido para la base: " + name(uri) + ". Usa NSP o XCI.")
+                    return
+                }
+                base = uri
+                addLog("Base seleccionada: " + name(uri))
+            }
+            UPDATE -> {
+                val uri = selected.first()
+                if (!hasSupportedExtension(uri)) {
+                    addLog("Formato no admitido para la actualización: " + name(uri) + ". Usa NSP o XCI.")
+                    return
+                }
+                update = uri
+                addLog("Actualización seleccionada: " + name(uri))
+            }
+            DLC -> {
+                val accepted = selected.filter { hasSupportedExtension(it) }
+                val rejected = selected.size - accepted.size
+                accepted.forEach { if (!dlcs.contains(it)) dlcs.add(it) }
+                addLog("DLC añadidos: " + accepted.size + ". Total: " + dlcs.size + ".")
+                if (rejected > 0) addLog(rejected.toString() + " archivo(s) omitido(s): formato distinto de NSP/XCI.")
+            }
+            FOLDER -> {
+                gameFolder = selected.first()
+                addLog("Carpeta seleccionada: " + gameFolder.toString())
+            }
+        }
+        saveSelection()
+        refreshLabels()
+        status.text = "Estado: archivos seleccionados; contenido aún sin verificar"
+    }
+
+    private fun diagnoseRuntime() {
+        val checks = RuntimePreflight.inspect(this)
+        val passed = checks.count { it.passed }
+        addLog("Diagnóstico estático del runtime: $passed/${checks.size} comprobaciones presentes.")
+        checks.forEach { check ->
+            addLog((if (check.passed) "[OK] " else "[FALTA] ") + check.name + ": " + check.detail)
+        }
+        addLog("Este diagnóstico no inicia EnvironmentSetup ni confirma que el guest esté listo; el host nx2arm aún debe integrarse.")
+        status.text = "Estado: diagnóstico estático $passed/${checks.size}; motor aún no integrado"
+    }
+
+    private fun validate() {
+        if (base == null && gameFolder == null) {
+            status.text = "Estado: falta el juego base o su carpeta"
+            addLog("Validación: selecciona el archivo base NSP/XCI o una carpeta que contenga el juego.")
+            return
+        }
+        if (base != null && !hasSupportedExtension(base!!)) {
+            status.text = "Estado: formato de base no admitido"
+            return
+        }
+        if (update != null && !hasSupportedExtension(update!!)) {
+            status.text = "Estado: formato de actualización no admitido"
+            return
+        }
+        val summary = "Base: " + (base?.let { describe(it) } ?: "no seleccionada") +
+            " · Update: " + (update?.let { describe(it) } ?: "no seleccionada") +
+            " · DLC: " + dlcs.size + " · Carpeta: " + if (gameFolder == null) "no" else "sí"
+        status.text = "Estado: selección básica correcta; identidad pendiente"
+        addLog(summary)
+        addLog("Pendiente: inspección interna de Title ID/versión, validación de update/DLC e integración del motor.")
+    }
+
+    private fun prepareLocalCopy() {
+        val selectedFiles = mutableListOf<GameFileStager.StagedFile>()
+        base?.let { selectedFiles.add(GameFileStager.StagedFile("base", it, name(it))) }
+        update?.let { selectedFiles.add(GameFileStager.StagedFile("update", it, name(it))) }
+        dlcs.forEachIndexed { index, uri ->
+            selectedFiles.add(GameFileStager.StagedFile("dlc_${index + 1}", uri, name(uri)))
+        }
+        if (selectedFiles.isEmpty() && gameFolder == null) {
+            AlertDialog.Builder(this).setTitle("Falta el juego")
+                .setMessage("Selecciona un archivo NSP/XCI o una carpeta que contenga archivos NSP/XCI.")
+                .setPositiveButton("Aceptar", null).show()
+            return
+        }
+
+        status.text = "Estado: examinando archivos seleccionados…"
+        addLog("Buscando archivos NSP/XCI en la selección. No se modifica el contenido original.")
+        Thread {
+            try {
+                val folderFiles = gameFolder?.let {
+                    GameFileStager.collectFolderFiles(this, it)
+                } ?: emptyList()
+                val knownUris = selectedFiles.map { it.uri.toString() }.toSet()
+                val uniqueFolderFiles = folderFiles.filter { it.uri.toString() !in knownUris }
+                val allFiles = selectedFiles + uniqueFolderFiles
+                if (allFiles.isEmpty()) throw IllegalStateException(
+                    "No se encontraron archivos NSP/XCI en la selección."
+                )
+                val total = GameFileStager.estimateBytes(this, allFiles) ?: -1L
+                runOnUiThread { confirmLocalCopy(allFiles, total, uniqueFolderFiles.size) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Estado: no se pudieron examinar los archivos"
+                    addLog("Error al examinar la carpeta: " + (error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }.start()
+    }
+
+    private fun confirmLocalCopy(
+        files: List<GameFileStager.StagedFile>,
+        total: Long,
+        folderCount: Int
+    ) {
+        val amount = if (total >= 0L) String.format(
+            java.util.Locale.US, "%.2f GB", total / (1024.0 * 1024.0 * 1024.0)
+        ) else "tamaño no disponible"
+        val message = "Se copiarán ${files.size} archivo(s) NSP/XCI (incluidos ${folderCount} encontrados " +
+            "dentro de la carpeta). Se creará una segunda copia privada de aproximadamente $amount. " +
+            "No se combinan, convierten ni validan los archivos. ¿Continuar?"
+        AlertDialog.Builder(this).setTitle("Preparar archivos localmente")
+            .setMessage(message)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Copiar") { _, _ -> startLocalCopy(files, total) }
+            .show()
+    }
+
+    private fun startLocalCopy(files: List<GameFileStager.StagedFile>, total: Long) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("Preparando archivos")
+            setMessage("Copiando archivos al almacenamiento privado…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = total <= 0L
+            max = 100
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            try {
+                val folder = GameFileStager.copy(this, files) { copied, expected ->
+                    runOnUiThread {
+                        if (expected > 0L) {
+                            progress.isIndeterminate = false
+                            progress.progress = ((copied * 100L) / expected).toInt().coerceIn(0, 100)
+                            progress.setMessage("Copiado: " + String.format(java.util.Locale.US, "%.2f / %.2f GB",
+                                copied / (1024.0 * 1024.0 * 1024.0), expected / (1024.0 * 1024.0 * 1024.0)))
+                        }
+                    }
+                }
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: copia local preparada; contenido sin verificar"
+                    addLog("Copia local creada: " + folder.absolutePath)
+                    addLog("La copia es solo staging; todavía no hay inspector ni motor integrado.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: no se pudo preparar la copia"
+                    addLog("Error al copiar: " + (error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }.start()
+    }
+
+    private fun restoreSelection() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        base = parseUri(prefs.getString("base", null))
+        update = parseUri(prefs.getString("update", null))
+        gameFolder = parseUri(prefs.getString("folder", null))
+        dlcs.clear()
+        prefs.getStringSet("dlcs", emptySet())?.forEach { parseUri(it)?.let(dlcs::add) }
+        refreshLabels()
+        if (base != null || update != null || dlcs.isNotEmpty() || gameFolder != null) {
+            addLog("Selección anterior restaurada desde el almacenamiento de la app.")
+        }
+    }
+
+    private fun saveSelection() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("base", base?.toString())
+            .putString("update", update?.toString())
+            .putString("folder", gameFolder?.toString())
+            .putStringSet("dlcs", dlcs.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun parseUri(value: String?): Uri? = if (value.isNullOrBlank()) null else runCatching { Uri.parse(value) }.getOrNull()
+
+    private fun refreshLabels() {
+        if (!::baseLabel.isInitialized) return
+        baseLabel.text = "Juego base: " + (base?.let { describe(it) } ?: "no seleccionado")
+        updateLabel.text = "Actualización: " + (update?.let { describe(it) } ?: "no seleccionada")
+        dlcLabel.text = if (dlcs.isEmpty()) "DLC: ninguno seleccionado" else "DLC: " + dlcs.size + " archivo(s)"
+        folderLabel.text = "Carpeta del juego: " + (gameFolder?.toString() ?: "no seleccionada")
+    }
+
+    private fun hasSupportedExtension(uri: Uri): Boolean {
+        val ext = name(uri).substringAfterLast('.', "").lowercase()
+        return ext in GAME_EXTENSIONS
+    }
+
+    private fun describe(uri: Uri): String {
+        val size = sizeBytes(uri)
+        return if (size == null || size < 0) name(uri) else name(uri) + " (" + formatSize(size) + ")"
+    }
+
+    private fun sizeBytes(uri: Uri): Long? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun formatSize(bytes: Long): String {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
+        else String.format(java.util.Locale.US, "%.1f MB", mb)
+    }
+
+    private fun name(uri: Uri): String {
+        var result = uri.lastPathSegment ?: "archivo"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) result = it.getString(0) ?: result
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
+    private fun addLog(s: String) { if (::log.isInitialized) log.append("• " + s + "\n") }
+    private fun section(s: String) = label(s, 12, Color.rgb(104, 220, 255), true)
+    private fun card(title: String, body: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(19, 29, 49))
+        }
+        box.addView(label(title, 12, Color.rgb(104, 220, 255), true))
+        box.addView(label(body, 14, Color.WHITE))
+        box.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        return box
+    }
+    private fun button(s: String, action: () -> Unit) = Button(this).apply {
+        text = s; isAllCaps = false; setTextColor(Color.WHITE)
+        setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(27, 93, 133)))
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+    }
+    private fun label(s: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size.toFloat(); setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(5), 0, dp(5))
+    }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
