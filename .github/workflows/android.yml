@@ -101,12 +101,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Build Spark-Droid launcher APK (without nx2arm payload)
-        run: gradle --no-daemon assembleDebug
+      - name: Apply Spark-Droid portrait launcher to the upstream host
+        run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Build the single Spark-Droid host APK (without the large runtime payload)
+        working-directory: third_party/nx2arm/android
+        run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
       - uses: actions/upload-artifact@v4
         with:
-          name: Spark-Droid-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: Spark-Droid-upstream-host-no-payload
+          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
