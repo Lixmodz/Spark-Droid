@@ -296,7 +296,7 @@ object SparkGameStager {
         try {
             val used = mutableSetOf<String>()
             items.forEachIndexed { index, item ->
-                val segments = item.relativePath.split('/', '\\')
+                val segments = item.relativePath.split('/', '\\\\')
                     .filter { it.isNotBlank() && it != "." && it != ".." }
                     .map { it.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "file" } }
                     .toMutableList()
