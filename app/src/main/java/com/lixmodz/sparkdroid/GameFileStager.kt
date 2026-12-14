@@ -9,21 +9,27 @@ import java.io.FileOutputStream
 
 /** Copies selected SAF documents to app-private storage; it does not inspect or convert them. */
 object GameFileStager {
-    data class StagedFile(val role: String, val uri: Uri, val name: String)
+    data class StagedFile(
+        val role: String,
+        val uri: Uri,
+        val name: String,
+        /** Relative path within a selected folder; individual picks default to the root. */
+        val relativePath: String = name
+    )
 
     private val supportedExtensions = setOf("nsp", "xci")
     private const val MAX_FOLDER_FILES = 500
     private const val MAX_FOLDER_DEPTH = 16
 
     /**
-     * Recursively lists NSP/XCI documents from a SAF tree.
+     * Recursively lists NSP/XCI documents from a SAF tree while retaining their relative folder path.
      * Limits protect against unexpectedly huge trees and provider loops.
      */
     fun collectFolderFiles(context: Context, treeUri: Uri): List<StagedFile> {
         val result = mutableListOf<StagedFile>()
         val visited = mutableSetOf<String>()
 
-        fun visit(parentDocumentId: String, depth: Int) {
+        fun visit(parentDocumentId: String, depth: Int, parentPath: String) {
             require(depth <= MAX_FOLDER_DEPTH) {
                 "La carpeta supera el límite de profundidad ($MAX_FOLDER_DEPTH)."
             }
@@ -42,13 +48,21 @@ object GameFileStager {
                     if (!visited.add(documentId)) continue
                     val displayName = cursor.getString(nameColumn) ?: "archivo"
                     val mime = cursor.getString(mimeColumn)
+                    val relativePath = if (parentPath.isBlank()) displayName else "$parentPath/$displayName"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        visit(documentId, depth + 1)
+                        visit(documentId, depth + 1, relativePath)
                     } else {
                         val extension = displayName.substringAfterLast('.', "").lowercase()
                         if (extension in supportedExtensions) {
                             val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-                            result.add(StagedFile("folder_${result.size + 1}", documentUri, displayName))
+                            result.add(
+                                StagedFile(
+                                    role = "folder_${result.size + 1}",
+                                    uri = documentUri,
+                                    name = displayName,
+                                    relativePath = relativePath
+                                )
+                            )
                             require(result.size <= MAX_FOLDER_FILES) {
                                 "La carpeta contiene más de $MAX_FOLDER_FILES archivos NSP/XCI."
                             }
@@ -59,7 +73,7 @@ object GameFileStager {
         }
 
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-        visit(rootId, 0)
+        visit(rootId, 0, "")
         return result
     }
 
@@ -89,18 +103,33 @@ object GameFileStager {
         val destination = File(context.filesDir, "staged-${System.currentTimeMillis()}")
         if (!destination.mkdirs()) throw IllegalStateException("No se pudo crear la carpeta interna.")
         var copied = 0L
+        val usedPaths = mutableSetOf<String>()
         try {
             files.forEachIndexed { index, item ->
-                // Keep original dump names/extensions so the upstream scanner can identify them.
-                val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    .take(120).ifBlank { "game-file.nsp" }
-                val original = File(safeName)
-                var output = File(destination, safeName)
-                if (output.exists()) {
-                    val stem = original.nameWithoutExtension
-                    val ext = original.extension
-                    output = File(destination, stem + "_" + item.role + "_" + index +
-                        (if (ext.isNotBlank()) ".$ext" else ""))
+                // Preserve relative folder structure for the upstream scanner, but sanitize every segment.
+                val segments = item.relativePath.split('/', '\\')
+                    .filter { it.isNotBlank() && it != "." && it != ".." }
+                    .map { it.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "archivo" } }
+                    .toMutableList()
+                if (segments.isEmpty()) segments.add("game-file.nsp")
+                var relative = segments.joinToString("/")
+                if (!usedPaths.add(relative.lowercase())) {
+                    val last = segments.last()
+                    val stem = last.substringBeforeLast('.', last)
+                    val ext = last.substringAfterLast('.', "")
+                    segments[segments.lastIndex] = stem + "_" + item.role + "_" + index +
+                        (if (ext.isNotBlank()) ".$ext" else "")
+                    relative = segments.joinToString("/")
+                    require(usedPaths.add(relative.lowercase())) { "Hay rutas duplicadas incluso después de renombrar." }
+                }
+                val output = File(destination, relative)
+                require(output.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
+                    "La ruta de destino no es válida."
+                }
+                output.parentFile?.let { parent ->
+                    if (!parent.exists() && !parent.mkdirs()) {
+                        throw IllegalStateException("No se pudo crear una subcarpeta de destino.")
+                    }
                 }
                 val input = context.contentResolver.openInputStream(item.uri)
                     ?: throw IllegalStateException("Android no pudo abrir ${item.name}.")
