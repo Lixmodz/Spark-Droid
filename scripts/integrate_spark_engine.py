@@ -22,18 +22,19 @@ src = src.replace(
 )
 src = src.replace(
     "import kotlinx.coroutines.withTimeout\n",
-    "import kotlinx.coroutines.withTimeout\nimport kotlinx.coroutines.withTimeoutOrNull\n"
+    "import kotlinx.coroutines.withTimeout\nimport kotlinx.coroutines.withTimeoutOrNull\nimport kotlinx.coroutines.delay\n"
 )
 src = src.replace("import com.nx.android.appstate.EnvBuildState\n",
                   "import com.nx.android.appstate.EnvBuildState\nimport com.nx.android.data.AppLog\nimport com.nx.android.data.GameLog\n")
 src = src.replace("    @Inject lateinit var gameInspector: GameInspector\n",
                   "    @Inject lateinit var gameInspector: GameInspector\n    @Inject lateinit var sparkEngine: SparkEngine\n")
 src = src.replace('    private var settingsOpen by mutableStateOf(false)\n',
-                  '    private var selectedSection by mutableStateOf("Inicio")\n    private var gameReady by mutableStateOf(false)\n    private var gamePackPath by mutableStateOf("")\n    private var gameStateText by mutableStateOf("Juego todavía no preparado.")\n')
+                  '    private var selectedSection by mutableStateOf("Inicio")\n    private var gameReady by mutableStateOf(false)\n    private var gamePackPath by mutableStateOf("")\n    private var gameStateText by mutableStateOf("Juego todavía no preparado.")\n    private var gameRunning by mutableStateOf(false)\n    private var engineLogs by mutableStateOf("Todavía no hay registros de ejecución.")\n')
 if "private var selectedSection" not in src:
     fail("Could not add section state")
 
 init = "        hardwareStatus = detectHardwareProfile()\n"
+src = src.replace("        super.onCreate(savedInstanceState)\n", "        super.onCreate(savedInstanceState)\n        AppLog.init(this)\n", 1)
 if init not in src:
     fail("Could not find launcher initialization")
 src = src.replace(init, init + "        libraryState.rescan()\n        refreshPreparedGame()\n", 1)
