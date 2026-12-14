@@ -147,6 +147,7 @@ SOURCE.write_text("""package com.nx.android
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -225,6 +226,7 @@ class SparkLauncherActivity : ComponentActivity() {
     private var keysStatus by mutableStateOf("No se ha importado prod.keys.")
     private var driverStatus by mutableStateOf("No se ha importado un driver personalizado.")
     private var activeDriverLabel by mutableStateOf("Buscando driver Vulkan…")
+    private var hardwareStatus by mutableStateOf("Analizando CPU y Vulkan…")
     private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
     private var selectedFolder by mutableStateOf<Uri?>(null)
     private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
@@ -244,6 +246,7 @@ class SparkLauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
+        hardwareStatus = detectHardwareProfile()
         keysStatus = if (prefs.keys.isNotBlank() && File(prefs.keys).isFile) {
             "prod.keys ya está guardado y configurado."
         } else {
@@ -353,6 +356,9 @@ class SparkLauncherActivity : ComponentActivity() {
                         Spacer(Modifier.height(6.dp))
                         Text("Driver disponible: $activeDriverLabel", color = Color(0xFF77E6A2))
                         Text(driverStatus, color = Color(0xFFFFC17A))
+                        Spacer(Modifier.height(8.dp))
+                        Text("PERFIL DEL DISPOSITIVO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleSmall)
+                        Text(hardwareStatus, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(18.dp))
                         Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
@@ -449,6 +455,29 @@ class SparkLauncherActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun detectHardwareProfile(): String {
+        val soc = Build.SOC_MODEL.takeIf { it.isNotBlank() } ?: Build.HARDWARE
+        val abis = Build.SUPPORTED_ABIS.joinToString(", ")
+        val cores = Runtime.getRuntime().availableProcessors()
+        val vulkan = packageManager.systemAvailableFeatures
+            .firstOrNull { it.name == "android.hardware.vulkan.version" }?.version
+        val vulkanText = if (vulkan != null && vulkan > 0) {
+            val major = vulkan shr 22
+            val minor = (vulkan shr 12) and 0x3ff
+            val patch = vulkan and 0xfff
+            "$major.$minor.$patch"
+        } else {
+            "No anunciado por Android"
+        }
+        val socLabel = when {
+            soc.contains("SM8750", ignoreCase = true) || soc.contains("8 Elite", ignoreCase = true) ->
+                "Snapdragon 8 Elite detectado"
+            soc.isNotBlank() -> "SoC: $soc"
+            else -> "SoC no identificado"
+        }
+        return "$socLabel\nCPU: $cores procesadores lógicos · ABI: $abis\nVulkan: $vulkanText\nGPU: se comprobará mediante el runtime/driver; Android no expone siempre el nombre Adreno."
     }
 
     private fun importProdKeys(uri: Uri) {
