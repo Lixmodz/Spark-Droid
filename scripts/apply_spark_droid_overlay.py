@@ -17,6 +17,19 @@ BUILD = ROOT / "third_party" / "nx2arm" / "android" / "app" / "build.gradle.kts"
 SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
 PORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "PortService.kt"
 EXPORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "ExportService.kt"
+ENV_SOURCE = HOST / "java" / "com" / "nx" / "android" / "data" / "Env.kt"
+if not ENV_SOURCE.is_file():
+    fail("upstream environment implementation is missing")
+env_source = ENV_SOURCE.read_text(encoding="utf-8")
+env_source, stamp_count = re.subn(
+    r'if \(want\.isEmpty\(\)\) return',
+    'if (want.isEmpty()) throw IOException("El APK no incluye el payload del Runtime (payload-stamp). Descarga la compilación full-payload.")',
+    env_source,
+    count=1,
+)
+if stamp_count != 1:
+    fail("could not add the missing-runtime-payload diagnostic")
+ENV_SOURCE.write_text(env_source, encoding="utf-8")
 
 def fail(message: str) -> None:
     print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
@@ -147,6 +160,7 @@ import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
 import com.nx.android.domain.environment.EnvironmentSetup
 import com.nx.android.domain.environment.GuestProcessLauncher
+import com.nx.android.domain.drivers.DriverRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -164,7 +178,11 @@ class SparkLauncherActivity : ComponentActivity() {
     @Inject lateinit var environmentSetup: EnvironmentSetup
     @Inject lateinit var envBuild: EnvBuildState
     @Inject lateinit var guestLauncher: GuestProcessLauncher
+    @Inject lateinit var driverRepository: DriverRepository
 
+    private var keysStatus by mutableStateOf("No se ha importado prod.keys.")
+    private var driverStatus by mutableStateOf("No se ha importado un driver personalizado.")
+    private var activeDriverLabel by mutableStateOf("Buscando driver Vulkan…")
     private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
     private var selectedFolder by mutableStateOf<Uri?>(null)
     private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
@@ -184,14 +202,31 @@ class SparkLauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
-        // First launch and app updates: prepare the bundled nx2arm payload before allowing game work.
-        envBuild.startIfNeeded()
+        // First install and updates: explicitly build when the environment is absent.
+        if (!environmentSetup.ready) {
+            envBuild.start("instalación inicial automática de Spark-Droid")
+        } else {
+            envBuild.startIfNeeded()
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { driverRepository.ensureShipped() }
+            runCatching { driverRepository.refresh() }.onSuccess { list -> runOnUiThread {
+                activeDriverLabel = list.firstOrNull { it.shipped }?.label
+                    ?: list.firstOrNull()?.label ?: "No hay driver instalado"
+            } }
+        }
         setContent {
             val profilePicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) importProfiles(uri)
             }
+            val keysPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri -> if (uri != null) importProdKeys(uri) }
+            val driverPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri -> if (uri != null) importVulkanDriver(uri) }
             val folderPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
@@ -253,15 +288,34 @@ class SparkLauncherActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(22.dp))
+                        Text("CONFIGURACIÓN", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        CloudActionButton(
+                            label = if (prefs.keys.isBlank()) "＋  Importar prod.keys" else "✓  Cambiar prod.keys",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { keysPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(keysStatus, color = if (prefs.keys.isNotBlank() && File(prefs.keys).isFile) Color(0xFF77E6A2) else Color(0xFFFFC17A))
+                        Spacer(Modifier.height(14.dp))
+                        CloudActionButton(
+                            label = "＋  Importar driver Vulkan (ZIP / SO)",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { driverPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("Driver activo: $activeDriverLabel", color = Color(0xFF77E6A2))
+                        Text(driverStatus, color = Color(0xFFFFC17A))
+                        Spacer(Modifier.height(18.dp))
                         Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         CloudActionButton(
-                            label = if (selectedFolder == null) "Seleccionar carpeta del juego" else "Cambiar carpeta",
+                            label = if (selectedFolder == null) "＋  Seleccionar carpeta Game" else "✓  Cambiar carpeta Game",
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { folderPicker.launch(selectedFolder) }
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
+                        Text(selectedFolder?.toString() ?: "Ninguna carpeta Game seleccionada")
                         Spacer(Modifier.height(18.dp))
                         Text("PERFIL DEL JUEGO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
                         CloudActionButton(
@@ -345,6 +399,68 @@ class SparkLauncherActivity : ComponentActivity() {
                         }
                     )
                 }
+            }
+        }
+    }
+
+    private fun importProdKeys(uri: Uri) {
+        lifecycleScope.launch {
+            keysStatus = "Importando prod.keys…"
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    val dir = File(filesDir, "spark-droid-config").apply { mkdirs() }
+                    val target = File(dir, "prod.keys")
+                    val temp = File(dir, "prod.keys.tmp")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("No se pudo abrir el archivo seleccionado.")
+                    require(temp.isFile && temp.length() > 0L) { "El archivo está vacío." }
+                    require(temp.length() <= 5L * 1024 * 1024) { "El archivo supera el límite de 5 MB." }
+                    require(temp.readText(Charsets.UTF_8).lineSequence().any { it.contains("=") }) {
+                        "El archivo no parece tener el formato de texto prod.keys."
+                    }
+                    if (target.exists()) target.delete()
+                    check(temp.renameTo(target)) { "No se pudo guardar prod.keys en el almacenamiento privado." }
+                    target
+                }
+                prefs.writeKeys(saved.absolutePath)
+                keysStatus = "prod.keys guardado y seleccionado."
+            } catch (error: Exception) {
+                keysStatus = "Error al importar prod.keys: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun importVulkanDriver(uri: Uri) {
+        lifecycleScope.launch {
+            driverStatus = "Importando driver Vulkan…"
+            try {
+                val staged = withContext(Dispatchers.IO) {
+                    val name = (uri.lastPathSegment ?: "driver.zip").substringAfterLast('/').substringAfterLast(':')
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    require(ext == "zip" || ext == "so") {
+                        "Selecciona un paquete de driver .zip o una biblioteca .so."
+                    }
+                    val target = File(cacheDir, "spark-driver-import." + ext)
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("No se pudo abrir el driver seleccionado.")
+                    require(target.length() > 0L) { "El archivo del driver está vacío." }
+                    target
+                }
+                val result = withContext(Dispatchers.IO) { driverRepository.install(staged) }
+                result.fold(
+                    onSuccess = { driver ->
+                        activeDriverLabel = driver.label
+                        driverStatus = "Driver importado: " + driver.library.name
+                    },
+                    onFailure = { error ->
+                        driverStatus = "No se pudo importar el driver: " + (error.message ?: error.javaClass.simpleName)
+                    }
+                )
+                staged.delete()
+            } catch (error: Exception) {
+                driverStatus = "Error al importar driver Vulkan: " + (error.message ?: error.javaClass.simpleName)
             }
         }
     }
