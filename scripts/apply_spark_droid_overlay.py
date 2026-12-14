@@ -6,7 +6,6 @@ landscape game Activity intact. It changes only the app label/launcher entry poi
 adds a portrait front page that hands off to the existing host library.
 """
 from pathlib import Path
-import base64
 import re
 import sys
 
@@ -18,11 +17,6 @@ BUILD = ROOT / "third_party" / "nx2arm" / "android" / "app" / "build.gradle.kts"
 SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
 PORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "PortService.kt"
 EXPORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "ExportService.kt"
-ASSET_PARTS = [
-    ROOT / "assets" / "spark-droid-hero.part1.b64",
-    ROOT / "assets" / "spark-droid-hero.part2.b64",
-    ROOT / "assets" / "spark-droid-hero.part3.b64",
-]
 
 def fail(message: str) -> None:
     print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
@@ -537,18 +531,27 @@ private fun CloudActionButton(
 }
 
 """, encoding="utf-8")
-# Restore the generated portrait artwork into Android resources on every build.
-if not all(part.is_file() for part in ASSET_PARTS):
-    fail("the Spark-Droid hero image payload is incomplete")
-try:
-    hero_bytes = base64.b64decode("".join(part.read_text(encoding="ascii").strip() for part in ASSET_PARTS), validate=True)
-except Exception as error:
-    fail(f"could not decode the Spark-Droid hero image: {error}")
-if not hero_bytes.startswith(b"\\xff\\xd8"):
-    fail("the Spark-Droid hero image is not a valid JPEG payload")
-hero_dir = HOST / "res" / "drawable-nodpi"
+# Create a lightweight vector key-art backdrop for the portrait launcher.
+hero_dir = HOST / "res" / "drawable"
 hero_dir.mkdir(parents=True, exist_ok=True)
-(hero_dir / "spark_droid_hero.jpg").write_bytes(hero_bytes)
+(hero_dir / "spark_droid_hero.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp" android:height="520dp"
+    android:viewportWidth="360" android:viewportHeight="520">
+    <path android:fillColor="#070D18" android:pathData="M0,0h360v520h-360z"/>
+    <path android:fillColor="#30210B" android:fillAlpha="0.9" android:pathData="M0,0h180l-60,210L0,360z"/>
+    <path android:fillColor="#082B54" android:fillAlpha="0.9" android:pathData="M360,0H180l60,210L360,360z"/>
+    <path android:fillColor="#FFB21A" android:fillAlpha="0.7" android:pathData="M0,70L155,240L0,190z M0,230L170,300L0,300z M35,0L170,210L90,170z"/>
+    <path android:fillColor="#36BFFF" android:fillAlpha="0.7" android:pathData="M360,70L205,240L360,190z M360,230L190,300L360,300z M325,0L190,210L270,170z"/>
+    <path android:fillColor="#FFC52B" android:fillAlpha="0.28" android:pathData="M-20,300L180,180L90,520H0z"/>
+    <path android:fillColor="#31BFFF" android:fillAlpha="0.28" android:pathData="M380,300L180,180L270,520H360z"/>
+    <path android:fillColor="#F9A51A" android:fillAlpha="0.85" android:pathData="M48,270l28,-45 20,20 30,-56 10,52 34,25 -26,26 18,45 -44,-12 -30,42 -8,-48 -42,-12z"/>
+    <path android:fillColor="#2A9FEA" android:fillAlpha="0.85" android:pathData="M312,270l-28,-45 -20,20 -30,-56 -10,52 -34,25 26,26 -18,45 44,-12 30,42 8,-48 42,-12z"/>
+    <path android:fillColor="#171A28" android:pathData="M0,410L360,410V520H0z"/>
+    <path android:fillColor="#FFCA48" android:fillAlpha="0.8" android:pathData="M0,390L180,360L90,430H0z"/>
+    <path android:fillColor="#48C8FF" android:fillAlpha="0.8" android:pathData="M360,390L180,360L270,430H360z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.35" android:pathData="M180,0L184,210L176,210z M0,320L180,280L180,286z M360,320L180,280L180,286z"/>
+</vector>
+""", encoding="utf-8")
 
 # Route foreground-service notification taps to the Spark-Droid portrait screen.
 for service_path in (PORT_SERVICE, EXPORT_SERVICE):
