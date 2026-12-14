@@ -198,6 +198,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.nx.android.appstate.EnvBuildState
+import com.nx.android.appstate.LibraryState
+import com.nx.android.appstate.PortState
+import com.nx.android.domain.porting.PortPhase
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
@@ -208,6 +211,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -220,6 +226,8 @@ class SparkLauncherActivity : ComponentActivity() {
     @Inject lateinit var prefs: PrefsStore
     @Inject lateinit var environmentSetup: EnvironmentSetup
     @Inject lateinit var envBuild: EnvBuildState
+    @Inject lateinit var portState: PortState
+    @Inject lateinit var libraryState: LibraryState
     @Inject lateinit var guestLauncher: GuestProcessLauncher
     @Inject lateinit var driverRepository: DriverRepository
 
@@ -282,10 +290,11 @@ class SparkLauncherActivity : ComponentActivity() {
                     runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                     selectedFolder = uri
                     folderPrefs.edit().putString(TREE_URI, uri.toString()).apply()
-                    status = "Carpeta seleccionada. Aún falta inspeccionar su contenido."
-                    report = "Inspección pendiente."
+                    status = "Carpeta seleccionada. Detectando Sparking! ZERO automáticamente…"
+                    report = "Analizando archivos y actualizaciones de la carpeta."
                     stagedGameFile = null
                     canPortGame = false
+                    inspectSelectedFolder()
                 }
             }
 
@@ -344,7 +353,16 @@ class SparkLauncherActivity : ComponentActivity() {
                             Spacer(Modifier.height(12.dp))
                             CloudActionButton(label = if (isPorting) "Preparando Sparking! ZERO…" else "Preparar juego", enabled = selectedFolder != null && environmentSetup.ready && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { inspectSelectedFolder() })
                             Spacer(Modifier.height(8.dp))
-                            CloudActionButton(label = if (isPorting) "Procesando…" else "Continuar preparación", enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { prepareGameWithNx2arm() })
+                            CloudActionButton(label = if (isPorting) "Preparando Sparking! ZERO…" else "Continuar preparación", enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { prepareGameWithNx2arm() })
+                            if (isPorting) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    if (portState.stageName.isNotBlank()) "Etapa ${portState.stageOf}/${portState.stages}: ${portState.stageName}"
+                                    else "Iniciando el motor nx2arm…",
+                                    color = Color(0xFF54D5FF)
+                                )
+                                LinearProgressIndicator(progress = portState.progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                            }
                             Spacer(Modifier.height(16.dp))
                             Text("PREPARACIÓN", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                             Text(status, color = Color.White)
@@ -494,52 +512,66 @@ class SparkLauncherActivity : ComponentActivity() {
     private fun prepareGameWithNx2arm() {
         val game = stagedGameFile ?: return
         if (!canPortGame || !environmentSetup.ready || isPorting) return
+        if (prefs.keys.isBlank() || !File(prefs.keys).isFile) {
+            status = "Falta importar prod.keys desde Ajustes."
+            report = "El motor no puede preparar el juego sin un archivo prod.keys válido."
+            return
+        }
         lifecycleScope.launch {
             isPorting = true
             val startedAt = android.os.SystemClock.elapsedRealtime()
             preparationElapsed = "0 s"
-            status = if (experimentalPort) {
-                "Iniciando preparación experimental con nx2arm…"
-            } else {
-                "Iniciando preparación del juego con nx2arm…"
-            }
-            report = "El porter está trabajando. No cierres la aplicación mientras prepara el juego."
+            status = "Iniciando el motor nx2arm integrado en Spark-Droid…"
+            report = "Spark-Droid está enviando el juego al servicio interno de nx2arm."
             try {
-                val result = withContext(Dispatchers.IO) {
-                    val args = mutableListOf(
-                        "-m", "porter.phone_cli", "port", game.absolutePath,
-                        "-k", prefs.keys, "--progress", "json", "--app"
-                    )
-                    if (experimentalPort) args += "--experimental"
-                    val process = guestLauncher.guest(args)
-                    val tail = ArrayDeque<String>()
-                    process.inputStream.bufferedReader().use { reader ->
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            tail.addLast(line)
-                            while (tail.size > 14) tail.removeFirst()
-                            val visible = tail.joinToString("\\n")
-                            withContext(Dispatchers.Main) {
-                                report = visible
-                                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
-                                preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
-                                status = "Preparando Sparking! ZERO… progreso detallado en el registro."
-                            }
-                        }
-                    }
-                    val code = process.waitFor()
-                    code to tail.joinToString("\\n")
+                PortService.start(
+                    this@SparkLauncherActivity,
+                    game.absolutePath,
+                    prefs.keys,
+                    false,
+                    false,
+                    experimentalPort,
+                    -1
+                )
+                withTimeout(20_000L) {
+                    snapshotFlow { portState.phase }.first { it == PortPhase.RUNNING }
                 }
-                if (result.first == 0) {
-                    status = "Preparación terminada. Abre la biblioteca nx2arm para comprobar el paquete."
-                    report = result.second.ifBlank { "nx2arm terminó sin devolver líneas de salida." }
+                status = "nx2arm está preparando Sparking! ZERO dentro de Spark-Droid…"
+                val terminal = withTimeout(6L * 60L * 60L * 1000L) {
+                    snapshotFlow { portState.phase }.first {
+                        it == PortPhase.DONE || it == PortPhase.FAILED ||
+                            it == PortPhase.CANCELLED || it == PortPhase.INTERRUPTED
+                    }
+                }
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
+                preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
+                val output = portState.outPath
+                val logTail = portState.log.takeLast(35).joinToString("\n")
+                if (terminal == PortPhase.DONE && output.isNotBlank() && File(output).exists()) {
+                    libraryState.rescan()
+                    status = "¡Sparking! ZERO está preparado y añadido automáticamente a Spark-Droid!"
+                    report = buildString {
+                        appendLine("Estado: preparación completada.")
+                        appendLine("Paquete generado: $output")
+                        appendLine("Tiempo total: $preparationElapsed")
+                        if (logTail.isNotBlank()) appendLine(logTail)
+                    }
                 } else {
-                    status = "nx2arm no pudo terminar la preparación (código ${result.first})."
-                    report = result.second.ifBlank { "No se recibió un diagnóstico adicional." }
+                    status = when (terminal) {
+                        PortPhase.CANCELLED -> "La preparación fue cancelada."
+                        PortPhase.INTERRUPTED -> "La preparación se interrumpió."
+                        else -> "nx2arm no generó un paquete válido."
+                    }
+                    report = buildString {
+                        appendLine("Estado: $terminal")
+                        if (output.isNotBlank()) appendLine("Salida informada: $output")
+                        if (logTail.isNotBlank()) appendLine(logTail)
+                    }
                 }
             } catch (error: Exception) {
-                status = "No se pudo iniciar el porter nx2arm."
-                report = error.message ?: error.javaClass.simpleName
+                status = "No se pudo completar la preparación desde Spark-Droid."
+                report = (error.message ?: error.javaClass.simpleName) +
+                    "\nComprueba el Runtime, prod.keys y el registro del motor."
             } finally {
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
                 preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
@@ -728,7 +760,7 @@ object SparkGameStager {
 
     fun stage(context: Context, tree: Uri, onProgress: (Long, Long) -> Unit): File {
         val items = collect(context, tree)
-        require(items.isNotEmpty()) { "No se encontraron archivos NSP/XCI en la carpeta seleccionada." }
+        require(items.isNotEmpty()) { "No se encontraron archivos NSP, XCI, NSZ o XCZ en la carpeta seleccionada." }
         val total = items.sumOf { sizeOf(context, it.uri) ?: 0L }
         val destination = File(context.filesDir, "spark-droid-source")
         if (destination.exists() && !destination.deleteRecursively()) {
@@ -801,7 +833,7 @@ object SparkGameStager {
                     val path = if (prefix.isBlank()) name else "$prefix/$name"
                     if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
                         visit(id, depth + 1, path)
-                    } else if (name.substringAfterLast('.', "").lowercase() in setOf("nsp", "xci")) {
+                    } else if (name.substringAfterLast('.', "").lowercase() in setOf("nsp", "xci", "nsz", "xcz")) {
                         result += Item(DocumentsContract.buildDocumentUriUsingTree(tree, id), path)
                         require(result.size <= MAX_FILES) { "La carpeta contiene más de $MAX_FILES archivos NSP/XCI." }
                     }
