@@ -19,7 +19,7 @@ PORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "PortService.kt"
 EXPORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "ExportService.kt"
 ENV_SOURCE = HOST / "java" / "com" / "nx" / "android" / "data" / "Env.kt"
 if not ENV_SOURCE.is_file():
-    fail("upstream environment implementation is missing")
+    raise SystemExit("[spark-overlay] ERROR: upstream environment implementation is missing")
 env_source = ENV_SOURCE.read_text(encoding="utf-8")
 env_source, stamp_count = re.subn(
     r'if \(want\.isEmpty\(\)\) return',
@@ -29,6 +29,48 @@ env_source, stamp_count = re.subn(
 )
 if stamp_count != 1:
     fail("could not add the missing-runtime-payload diagnostic")
+ENV_SOURCE.write_text(env_source, encoding="utf-8")
+
+if "import java.util.concurrent.TimeUnit" not in env_source:
+    env_source = env_source.replace(
+        "import java.util.zip.GZIPInputStream",
+        "import java.util.zip.GZIPInputStream\nimport java.util.concurrent.TimeUnit",
+        1,
+    )
+env_source, check_count = re.subn(
+    r'    private fun check\(\) \{[\s\S]*?\n    \}\n\n    /\*\* What the check said',
+    '''    private fun check() {
+        val p = startGuest(listOf("-c", "import sys, lz4.block, capstone, os; " +
+                "print('guest ok', sys.version.split()[0], 'storage', 'yes' if os.access('/sdcard', os.R_OK) else 'no')"))
+        val output = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                p.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line -> output.append(line).append(System.lineSeparator()) }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        if (!p.waitFor(90, TimeUnit.SECONDS)) {
+            p.destroyForcibly()
+            reader.join(1500)
+            throw IOException("La verificación del Runtime superó 90 segundos. Revisa el espacio libre y vuelve a intentarlo.")
+        }
+        reader.join(1500)
+        val message = output.toString().trim()
+        if (p.exitValue() != 0 || !message.contains("guest ok")) {
+            Log.e(TAG, "the guest does not run (exit \${p.exitValue()}): \${message.take(400)}")
+            throw IOException("El Runtime no superó la verificación (código \${p.exitValue()}): \${message.take(400)}")
+        }
+        lastCheck = message
+        Log.i(TAG, "check: $message")
+    }
+
+    /** What the check said''',
+    env_source,
+    count=1,
+)
+if check_count != 1:
+    raise SystemExit("[spark-overlay] ERROR: could not add the Runtime verification timeout")
 ENV_SOURCE.write_text(env_source, encoding="utf-8")
 
 def fail(message: str) -> None:
@@ -304,7 +346,7 @@ class SparkLauncherActivity : ComponentActivity() {
                             onClick = { driverPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Driver activo: $activeDriverLabel", color = Color(0xFF77E6A2))
+                        Text("Driver disponible: $activeDriverLabel", color = Color(0xFF77E6A2))
                         Text(driverStatus, color = Color(0xFFFFC17A))
                         Spacer(Modifier.height(18.dp))
                         Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
@@ -370,7 +412,8 @@ class SparkLauncherActivity : ComponentActivity() {
                                 Text(
                                     when {
                                         envBuild.error.isNotBlank() -> "No se pudo preparar el Runtime. Revisa el error y vuelve a intentarlo."
-                                        envBuild.running -> "Spark-Droid está instalando y verificando los componentes incluidos de nx2arm. No cierres la aplicación."
+                                        envBuild.running && envBuild.progress >= 99 -> "Extracción terminada. Verificando que Python y las bibliotecas del Runtime funcionen…"
+                                         envBuild.running -> "Instalando los componentes de nx2arm. El porcentaje refleja la extracción real del paquete."
                                         else -> "El Runtime todavía no está listo. Pulsa instalar para preparar los componentes incluidos en la aplicación."
                                     }
                                 )
