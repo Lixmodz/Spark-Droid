@@ -126,8 +126,16 @@ src = src.replace('''                PortService.start(
                     -1
                 )''',
 '''                sparkEngine.startPreparation(this@SparkLauncherActivity, game.absolutePath, prefs.keys, experimentalPort)''')
-src = src.replace('gameInspector.inspect(staged.absolutePath, prefs.keys, "")',
-                  'sparkEngine.inspect(staged.absolutePath, prefs.keys)')
+src = src.replace('''                stagedGameFile = staged
+                canPortGame = false
+                status = "Archivos preparados. Ejecutando inspector nx2arm…"
+                when (val result = gameInspector.inspect(staged.absolutePath, prefs.keys, "")) {''',
+'''                val candidate = SparkGameStager.primaryGameFile(staged)
+                    ?: error("No se encontró un archivo base NSP/XCI/NSZ/XCZ en la carpeta seleccionada.")
+                stagedGameFile = candidate
+                canPortGame = false
+                status = "Archivo base detectado: " + candidate.name + ". Ejecutando inspector nx2arm…"
+                when (val result = sparkEngine.inspect(candidate.absolutePath, prefs.keys)) {''')
 src = src.replace('''                    libraryState.rescan()
                     status = "¡Sparking! ZERO está preparado y añadido automáticamente a Spark-Droid!"''',
 '''                    libraryState.rescan()
@@ -187,6 +195,22 @@ stage = stage.replace('''        val items = collect(context, tree)
         val items = collect(context, tree)
         require(items.isNotEmpty())''')
 anchor = "    private fun collect(context: Context, tree: Uri): List<Item> {"
+primary = '''    fun primaryGameFile(root: File): File? {
+        val files = root.walkTopDown().filter { file ->
+            file.isFile && file.extension.lowercase() in setOf("nsp", "xci", "nsz", "xcz")
+        }.toList()
+        val likelyBase = files.filterNot { file ->
+            val name = file.name.lowercase()
+            name.contains("update") || name.contains("patch") || name.contains("dlc")
+        }
+        return (likelyBase.ifEmpty { files }).maxByOrNull { it.length() }
+    }
+
+'''
+if "fun primaryGameFile(root: File)" not in stage:
+    if anchor not in stage:
+        fail("Could not locate stager traversal")
+    stage = stage.replace(anchor, primary + anchor, 1)
 resolver = '''    private fun resolveSharedTree(tree: Uri): File? = runCatching {
         val parts = DocumentsContract.getTreeDocumentId(tree).split(':', limit = 2)
         val volume = parts.firstOrNull().orEmpty()
