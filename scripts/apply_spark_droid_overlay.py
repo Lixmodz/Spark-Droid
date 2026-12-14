@@ -118,7 +118,8 @@ class SparkLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val folderPrefs = getSharedPreferences("spark_launcher", MODE_PRIVATE)\n            var selectedFolder by remember { mutableStateOf(folderPrefs.getString("game_tree_uri", null)?.let(Uri::parse)) }
+            val folderPrefs = getSharedPreferences("spark_launcher", MODE_PRIVATE)
+            var selectedFolder by remember { mutableStateOf(folderPrefs.getString("game_tree_uri", null)?.let(Uri::parse)) }
             val folderPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
@@ -128,7 +129,8 @@ class SparkLauncherActivity : ComponentActivity() {
                     runCatching {
                         contentResolver.takePersistableUriPermission(uri, flags)
                     }
-                    selectedFolder = uri\n                    folderPrefs.edit().putString("game_tree_uri", uri.toString()).apply()
+                    selectedFolder = uri
+                    folderPrefs.edit().putString("game_tree_uri", uri.toString()).apply()
                 }
             }
 
