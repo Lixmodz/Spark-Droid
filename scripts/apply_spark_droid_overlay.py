@@ -114,8 +114,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -138,6 +141,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.nx.android.appstate.EnvBuildState
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
@@ -158,6 +162,7 @@ class SparkLauncherActivity : ComponentActivity() {
     @Inject lateinit var gameInspector: GameInspector
     @Inject lateinit var prefs: PrefsStore
     @Inject lateinit var environmentSetup: EnvironmentSetup
+    @Inject lateinit var envBuild: EnvBuildState
     @Inject lateinit var guestLauncher: GuestProcessLauncher
 
     private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
@@ -179,6 +184,8 @@ class SparkLauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
+        // First launch and app updates: prepare the bundled nx2arm payload before allowing game work.
+        envBuild.startIfNeeded()
         setContent {
             val profilePicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
@@ -299,6 +306,44 @@ class SparkLauncherActivity : ComponentActivity() {
                                 "significa que el juego ya sea compatible ni que pueda ejecutarse."
                         )
                     }
+                }
+                if (!environmentSetup.ready || envBuild.running || envBuild.error.isNotBlank()) {
+                    AlertDialog(
+                        onDismissRequest = { },
+                        title = { Text("Instalación del Runtime") },
+                        text = {
+                            Column {
+                                Text(
+                                    when {
+                                        envBuild.error.isNotBlank() -> "No se pudo preparar el Runtime. Revisa el error y vuelve a intentarlo."
+                                        envBuild.running -> "Spark-Droid está instalando y verificando los componentes incluidos de nx2arm. No cierres la aplicación."
+                                        else -> "El Runtime todavía no está listo. Pulsa instalar para preparar los componentes incluidos en la aplicación."
+                                    }
+                                )
+                                if (envBuild.running) {
+                                    Spacer(Modifier.height(12.dp))
+                                    LinearProgressIndicator(
+                                        progress = envBuild.progress.coerceIn(0, 100) / 100f,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text("${envBuild.progress.coerceIn(0, 100)}%", modifier = Modifier.padding(top = 6.dp))
+                                }
+                                if (envBuild.error.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(envBuild.error)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            when {
+                                envBuild.error.isNotBlank() -> TextButton(onClick = { envBuild.retry() }) { Text("Reintentar") }
+                                !envBuild.running && !environmentSetup.ready -> TextButton(
+                                    onClick = { envBuild.start("instalación inicial de Spark-Droid") }
+                                ) { Text("Instalar Runtime") }
+                                else -> TextButton(onClick = { }, enabled = false) { Text("Instalando…") }
+                            }
+                        }
+                    )
                 }
             }
         }
