@@ -9,7 +9,7 @@ on:
       full_payload:
         description: 'Build the APK with the full runtime and create the separate nx2arm profiles ZIP'
         required: true
-        default: false
+        default: true
         type: boolean
 concurrency:
   group: spark-droid-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name }}
@@ -107,7 +107,7 @@ jobs:
   # redundant and can fail on transient KSP plugin resolution without affecting the APK.
 
   full-payload:
-    if: (github.event_name == 'workflow_dispatch' && inputs.full_payload) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/sparking-zero-launcher-theme')
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_payload == true) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/sparking-zero-launcher-theme') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
