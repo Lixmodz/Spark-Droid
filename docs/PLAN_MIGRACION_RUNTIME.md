@@ -55,3 +55,28 @@ El build de CI actual de Spark-Droid ejecuta únicamente `assembleDebug`: sirve 
 | F. Ejecución | El host Vulkan inicia el juego y supera pruebas de estabilidad en el dispositivo objetivo. |
 
 La fase A no implica que B–F estén completas.
+
+
+## Compatibilidad comprobada entre los dos hosts
+
+La revisión fijada de nx2arm declara actualmente:
+
+- `namespace = com.nx.android` y `applicationId = com.nx.arm`.
+- `minSdk = 28`, `targetSdk = 28`, `compileSdk = 37`.
+- Activity principal bloqueada a `sensorLandscape`; también la pantalla de juego está en horizontal.
+- Plugins Android Gradle 9.4.1, Kotlin Compose 2.4.20, KSP 2.3.6 y Hilt 2.60.1.
+- ABI `arm64-v8a` únicamente.
+- `NxApp` como clase `Application`, Hilt y servicios propios para portar/exportar.
+
+Spark-Droid, en cambio, conserva el host ligero Kotlin/Views y un manifiesto/flujo vertical. Por tanto, copiar solamente `PortInspector.kt` o añadir el proyecto upstream como dependencia no resuelve la integración: el inspector necesita `GuestProcessLauncher`, `EnvironmentSetup`, `AppPaths`, bindings Hilt y el payload que despliega el guest.
+
+### Secuencia de migración segura
+
+1. Resolver primero la estrategia de Gradle: integrar el host upstream en el módulo app o trasladar sus fuentes y plugins al módulo Spark-Droid. No crear una segunda app instalable con `com.nx.arm`.
+2. Adaptar el manifiesto upstream al identificador Spark-Droid y revisar authorities de providers, permisos, servicios, procesos y exported flags para evitar colisiones.
+3. Reemplazar la Activity horizontal por una Activity que conserve la navegación vertical Spark-Droid, manteniendo las dependencias y ViewModels/servicios upstream requeridos.
+4. Migrar la lógica de entorno completa y validar que el primer arranque despliega el payload y que `EnvironmentSetup` marca el entorno listo.
+5. Conectar SAF de Spark-Droid al inspector upstream mediante copias/archivos locales compatibles, sin asumir que todo URI de SAF es una ruta Linux accesible.
+6. Solo después conectar el porter y probar una ejecución real.
+
+El paso 1 es bloqueante: no se debe producir una APK híbrida mezclando versiones de plugins incompatibles ni declarar el runtime integrado hasta completar y probar esa migración.
