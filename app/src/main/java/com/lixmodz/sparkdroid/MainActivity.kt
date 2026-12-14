@@ -122,7 +122,10 @@ class MainActivity : Activity() {
         data.clipData?.let { clip ->
             for (index in 0 until clip.itemCount) selected.add(clip.getItemAt(index).uri)
         }
-        if (requestCode != FOLDER && selected.isEmpty()) return
+        if (selected.isEmpty()) {
+            addLog("Android no devolvió ningún archivo ni carpeta; selección cancelada.")
+            return
+        }
 
         selected.distinct().forEach { uri ->
             try {
