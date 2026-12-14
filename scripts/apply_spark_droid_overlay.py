@@ -138,6 +138,10 @@ class SparkLauncherActivity : ComponentActivity() {
     private var selectedFolder by mutableStateOf<Uri?>(null)
     private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
     private var profileStatus by mutableStateOf("Aún no se ha importado el paquete de perfiles.")
+    private var stagedGameFile by mutableStateOf<File?>(null)
+    private var canPortGame by mutableStateOf(false)
+    private var experimentalPort by mutableStateOf(false)
+    private var isPorting by mutableStateOf(false)
 
     companion object {
         private const val TITLE_ID = "010035F022078000"
@@ -166,6 +170,8 @@ class SparkLauncherActivity : ComponentActivity() {
                     folderPrefs.edit().putString(TREE_URI, uri.toString()).apply()
                     status = "Carpeta seleccionada. Aún falta inspeccionar su contenido."
                     report = "Inspección pendiente."
+                    stagedGameFile = null
+                    canPortGame = false
                 }
             }
 
@@ -209,6 +215,14 @@ class SparkLauncherActivity : ComponentActivity() {
                             enabled = selectedFolder != null,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Preparar e inspeccionar archivos") }
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { prepareGameWithNx2arm() },
+                            enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm")
+                        }
                         Spacer(Modifier.height(18.dp))
                         Text("ESTADO", style = MaterialTheme.typography.titleMedium)
                         Text(status)
@@ -289,6 +303,57 @@ class SparkLauncherActivity : ComponentActivity() {
         }
     }
 
+    private fun prepareGameWithNx2arm() {
+        val game = stagedGameFile ?: return
+        if (!canPortGame || !environmentSetup.ready || isPorting) return
+        lifecycleScope.launch {
+            isPorting = true
+            status = if (experimentalPort) {
+                "Iniciando preparación experimental con nx2arm…"
+            } else {
+                "Iniciando preparación del juego con nx2arm…"
+            }
+            report = "El porter está trabajando. No cierres la aplicación mientras prepara el juego."
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val args = mutableListOf(
+                        "-m", "porter.phone_cli", "port", game.absolutePath,
+                        "-k", prefs.keys, "--progress", "json", "--app"
+                    )
+                    if (experimentalPort) args += "--experimental"
+                    val process = guestLauncher.guest(args)
+                    val tail = ArrayDeque<String>()
+                    process.inputStream.bufferedReader().use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            tail.addLast(line)
+                            while (tail.size > 14) tail.removeFirst()
+                            val visible = tail.joinToString("\\n")
+                            withContext(Dispatchers.Main) {
+                                report = visible
+                                status = "Preparando juego… el progreso detallado aparece abajo."
+                            }
+                        }
+                    }
+                    val code = process.waitFor()
+                    code to tail.joinToString("\\n")
+                }
+                if (result.first == 0) {
+                    status = "Preparación terminada. Abre la biblioteca nx2arm para comprobar el paquete."
+                    report = result.second.ifBlank { "nx2arm terminó sin devolver líneas de salida." }
+                } else {
+                    status = "nx2arm no pudo terminar la preparación (código ${result.first})."
+                    report = result.second.ifBlank { "No se recibió un diagnóstico adicional." }
+                }
+            } catch (error: Exception) {
+                status = "No se pudo iniciar el porter nx2arm."
+                report = error.message ?: error.javaClass.simpleName
+            } finally {
+                isPorting = false
+            }
+        }
+    }
+
     private fun inspectSelectedFolder() {
         val tree = selectedFolder ?: return
         lifecycleScope.launch {
@@ -306,6 +371,8 @@ class SparkLauncherActivity : ComponentActivity() {
                         }
                     }
                 }
+                stagedGameFile = staged
+                canPortGame = false
                 status = "Archivos preparados. Ejecutando inspector nx2arm…"
                 when (val result = gameInspector.inspect(staged.absolutePath, prefs.keys, "")) {
                     is GameRead.Failed -> {
@@ -315,11 +382,14 @@ class SparkLauncherActivity : ComponentActivity() {
                             GameRead.Kind.NO_ANSWER -> "El inspector no devolvió un resultado."
                             else -> "El inspector encontró un problema."
                         }
+                        canPortGame = false
                         report = result.message.ifBlank { "No se recibió información del porter." }
                     }
                     is GameRead.Report -> {
                         val info = result.info
                         val matches = info.titleId.equals(TITLE_ID, ignoreCase = true)
+                        experimentalPort = !info.supported && info.experimental
+                        canPortGame = matches && (info.supported || info.experimental)
                         status = if (matches) "Title ID confirmado: coincide con Sparking! ZERO."
                             else "El contenido inspeccionado no coincide con el Title ID esperado."
                         report = buildString {
@@ -338,6 +408,7 @@ class SparkLauncherActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Exception) {
+                canPortGame = false
                 status = "No se pudo preparar o inspeccionar la carpeta."
                 report = error.message ?: error.javaClass.simpleName
             }
