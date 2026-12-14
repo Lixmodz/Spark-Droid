@@ -560,7 +560,7 @@ class SparkLauncherActivity : ComponentActivity() {
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
                 preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
                 val output = portState.outPath
-                val logTail = portState.log.takeLast(35).joinToString("\n")
+                val logTail = portState.log.takeLast(35).joinToString("\\n")
                 if (terminal == PortPhase.DONE && output.isNotBlank() && File(output).exists()) {
                     libraryState.rescan()
                     status = "¡Sparking! ZERO está preparado y añadido automáticamente a Spark-Droid!"
@@ -585,7 +585,7 @@ class SparkLauncherActivity : ComponentActivity() {
             } catch (error: Exception) {
                 status = "No se pudo completar la preparación desde Spark-Droid."
                 report = (error.message ?: error.javaClass.simpleName) +
-                    "\nComprueba el Runtime, prod.keys y el registro del motor."
+                    "\\nComprueba el Runtime, prod.keys y el registro del motor."
             } finally {
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
                 preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
