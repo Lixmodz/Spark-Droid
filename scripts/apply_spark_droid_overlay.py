@@ -18,6 +18,7 @@ SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
 PORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "PortService.kt"
 EXPORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "ExportService.kt"
 ENV_SOURCE = HOST / "java" / "com" / "nx" / "android" / "data" / "Env.kt"
+ENV_BUILD_SOURCE = HOST / "java" / "com" / "nx" / "android" / "appstate" / "EnvBuildState.kt"
 if not ENV_SOURCE.is_file():
     raise SystemExit("[spark-overlay] ERROR: upstream environment implementation is missing")
 env_source = ENV_SOURCE.read_text(encoding="utf-8")
@@ -72,6 +73,19 @@ env_source, check_count = re.subn(
 if check_count != 1:
     raise SystemExit("[spark-overlay] ERROR: could not add the Runtime verification timeout")
 ENV_SOURCE.write_text(env_source, encoding="utf-8")
+
+if not ENV_BUILD_SOURCE.is_file():
+    raise SystemExit("[spark-overlay] ERROR: nx2arm environment build state is missing")
+env_build_source = ENV_BUILD_SOURCE.read_text(encoding="utf-8")
+env_build_source, verify_count = re.subn(
+    r'env\.rebuild \{ p -> post \{ progress = p \} \}',
+    'env.rebuild { p -> post { progress = p } }\\n                check(env.ready) { "El Runtime terminó de extraerse, pero faltan componentes esenciales (Python, porter o Clang). Revisa el payload completo de la APK." }',
+    env_build_source,
+    count=1,
+)
+if verify_count != 1:
+    raise SystemExit("[spark-overlay] ERROR: could not add the post-install Runtime verification")
+ENV_BUILD_SOURCE.write_text(env_build_source, encoding="utf-8")
 
 def fail(message: str) -> None:
     print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
