@@ -15,9 +15,11 @@ class MainActivity : Activity() {
     private lateinit var baseLabel: TextView
     private lateinit var updateLabel: TextView
     private lateinit var dlcLabel: TextView
+    private lateinit var folderLabel: TextView
     private lateinit var log: TextView
     private var base: Uri? = null
     private var update: Uri? = null
+    private var gameFolder: Uri? = null
     private val dlcs = mutableListOf<Uri>()
 
     companion object {
@@ -25,8 +27,10 @@ class MainActivity : Activity() {
         private const val UPDATE = 11
         private const val DLC = 12
         private const val FOLDER = 13
+        private const val PREFS = "spark_droid_selection"
         private const val TITLE_ID = "010035F022078000"
         private const val VERSION = "2.0.76"
+        private val GAME_EXTENSIONS = setOf("nsp", "xci")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,8 +38,9 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 13, 25)
         window.navigationBarColor = Color.rgb(8, 13, 25)
         createUi()
+        restoreSelection()
         addLog("Spark-Droid iniciado · " + TITLE_ID + " · perfil " + VERSION)
-        addLog("Motor nx2Arm pendiente: esta versión solo registra selecciones.")
+        addLog("Motor nx2Arm pendiente: todavía no se inspeccionan ni ejecutan archivos.")
     }
 
     private fun createUi() {
@@ -59,14 +64,21 @@ class MainActivity : Activity() {
         updateLabel = label("Actualización: no seleccionada", 14, Color.LTGRAY); body.addView(updateLabel)
         body.addView(button("Seleccionar actualización") { pick(UPDATE) })
         dlcLabel = label("DLC: ninguno seleccionado", 14, Color.LTGRAY); body.addView(dlcLabel)
-        body.addView(button("Añadir DLC") { pick(DLC) })
+        body.addView(button("Añadir uno o varios DLC") { pick(DLC) })
+        body.addView(button("Borrar lista de DLC") {
+            dlcs.clear()
+            saveSelection()
+            refreshLabels()
+            addLog("Lista de DLC limpiada.")
+        })
+        folderLabel = label("Carpeta del juego: no seleccionada", 14, Color.LTGRAY); body.addView(folderLabel)
         body.addView(button("Seleccionar carpeta del juego") { pickFolder() })
         body.addView(section("VALIDACIÓN"))
-        body.addView(label("La base registra los archivos elegidos, pero aún no inspecciona metadatos internos ni recopila contenido. La detección real de Title ID, versión y DLC requiere integrar el inspector y motor compatibles.", 13, Color.LTGRAY))
+        body.addView(label("Esta etapa comprueba la selección y los nombres de archivo. No confirma Title ID, versión, integridad ni compatibilidad: eso requiere ejecutar el inspector real del motor.", 13, Color.LTGRAY))
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar / Jugar · motor pendiente") {
             status.text = "Estado: motor no integrado"
-            addLog("Inicio bloqueado: falta integrar y validar nx2Arm.")
+            addLog("Inicio bloqueado: falta integrar el entorno, inspector y motor nx2arm.")
         })
         body.addView(section("REGISTRO"))
         log = label("", 12, Color.rgb(190, 205, 225)); body.addView(log)
@@ -78,12 +90,13 @@ class MainActivity : Activity() {
         val title = when (kind) {
             BASE -> "Seleccionar dump propio del juego base"
             UPDATE -> "Seleccionar archivo propio de actualización"
-            else -> "Seleccionar archivo propio de DLC"
+            else -> "Seleccionar uno o varios archivos propios de DLC"
         }
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_TITLE, title)
+            if (kind == DLC) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         startActivityForResult(i, kind)
@@ -99,34 +112,144 @@ class MainActivity : Activity() {
     @Deprecated("Platform document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
-        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-        when (requestCode) {
-            BASE -> { base = uri; baseLabel.text = "Juego base: " + name(uri); addLog("Base seleccionada: " + name(uri)) }
-            UPDATE -> { update = uri; updateLabel.text = "Actualización: " + name(uri); addLog("Update seleccionada: " + name(uri)) }
-            DLC -> { dlcs.add(uri); dlcLabel.text = "DLC seleccionados: " + dlcs.size; addLog("DLC añadido: " + name(uri)) }
-            FOLDER -> addLog("Carpeta seleccionada: " + uri.toString())
+        if (resultCode != RESULT_OK || data == null) return
+        val selected = mutableListOf<Uri>()
+        data.data?.let { selected.add(it) }
+        data.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) selected.add(clip.getItemAt(index).uri)
         }
-        status.text = "Estado: selección registrada; metadatos sin verificar"
+        if (requestCode != FOLDER && selected.isEmpty()) return
+
+        selected.distinct().forEach { uri ->
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                addLog("Aviso: Android no permitió conservar el permiso para " + name(uri) + ".")
+            }
+        }
+
+        when (requestCode) {
+            BASE -> {
+                val uri = selected.first()
+                if (!hasSupportedExtension(uri)) {
+                    addLog("Formato no admitido para la base: " + name(uri) + ". Usa NSP o XCI.")
+                    return
+                }
+                base = uri
+                addLog("Base seleccionada: " + name(uri))
+            }
+            UPDATE -> {
+                val uri = selected.first()
+                if (!hasSupportedExtension(uri)) {
+                    addLog("Formato no admitido para la actualización: " + name(uri) + ". Usa NSP o XCI.")
+                    return
+                }
+                update = uri
+                addLog("Actualización seleccionada: " + name(uri))
+            }
+            DLC -> {
+                val accepted = selected.filter { hasSupportedExtension(it) }
+                val rejected = selected.size - accepted.size
+                accepted.forEach { if (!dlcs.contains(it)) dlcs.add(it) }
+                addLog("DLC añadidos: " + accepted.size + ". Total: " + dlcs.size + ".")
+                if (rejected > 0) addLog(rejected.toString() + " archivo(s) omitido(s): formato distinto de NSP/XCI.")
+            }
+            FOLDER -> {
+                gameFolder = selected.first()
+                addLog("Carpeta seleccionada: " + gameFolder.toString())
+            }
+        }
+        saveSelection()
+        refreshLabels()
+        status.text = "Estado: archivos seleccionados; contenido aún sin verificar"
     }
 
     private fun validate() {
-        if (base == null) {
-            status.text = "Estado: falta el juego base"
-            addLog("Validación: selecciona primero el juego base.")
+        if (base == null && gameFolder == null) {
+            status.text = "Estado: falta el juego base o su carpeta"
+            addLog("Validación: selecciona el archivo base NSP/XCI o una carpeta que contenga el juego.")
             return
         }
-        status.text = "Estado: selección registrada; identidad pendiente"
-        addLog("Resumen: base=" + name(base!!) + "; update=" + (update?.let { name(it) } ?: "no seleccionada") + "; DLC=" + dlcs.size)
-        addLog("No se declara compatibilidad hasta inspeccionar el contenido.")
+        if (base != null && !hasSupportedExtension(base!!)) {
+            status.text = "Estado: formato de base no admitido"
+            return
+        }
+        if (update != null && !hasSupportedExtension(update!!)) {
+            status.text = "Estado: formato de actualización no admitido"
+            return
+        }
+        val summary = "Base: " + (base?.let { describe(it) } ?: "no seleccionada") +
+            " · Update: " + (update?.let { describe(it) } ?: "no seleccionada") +
+            " · DLC: " + dlcs.size + " · Carpeta: " + if (gameFolder == null) "no" else "sí"
+        status.text = "Estado: selección básica correcta; identidad pendiente"
+        addLog(summary)
+        addLog("Pendiente: inspección interna de Title ID/versión, validación de update/DLC e integración del motor.")
+    }
+
+    private fun restoreSelection() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        base = parseUri(prefs.getString("base", null))
+        update = parseUri(prefs.getString("update", null))
+        gameFolder = parseUri(prefs.getString("folder", null))
+        dlcs.clear()
+        prefs.getStringSet("dlcs", emptySet())?.forEach { parseUri(it)?.let(dlcs::add) }
+        refreshLabels()
+        if (base != null || update != null || dlcs.isNotEmpty() || gameFolder != null) {
+            addLog("Selección anterior restaurada desde el almacenamiento de la app.")
+        }
+    }
+
+    private fun saveSelection() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString("base", base?.toString())
+            .putString("update", update?.toString())
+            .putString("folder", gameFolder?.toString())
+            .putStringSet("dlcs", dlcs.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun parseUri(value: String?): Uri? = if (value.isNullOrBlank()) null else runCatching { Uri.parse(value) }.getOrNull()
+
+    private fun refreshLabels() {
+        if (!::baseLabel.isInitialized) return
+        baseLabel.text = "Juego base: " + (base?.let { describe(it) } ?: "no seleccionado")
+        updateLabel.text = "Actualización: " + (update?.let { describe(it) } ?: "no seleccionada")
+        dlcLabel.text = if (dlcs.isEmpty()) "DLC: ninguno seleccionado" else "DLC: " + dlcs.size + " archivo(s)"
+        folderLabel.text = "Carpeta del juego: " + (gameFolder?.toString() ?: "no seleccionada")
+    }
+
+    private fun hasSupportedExtension(uri: Uri): Boolean {
+        val ext = name(uri).substringAfterLast('.', "").lowercase()
+        return ext in GAME_EXTENSIONS
+    }
+
+    private fun describe(uri: Uri): String {
+        val size = sizeBytes(uri)
+        return if (size == null || size < 0) name(uri) else name(uri) + " (" + formatSize(size) + ")"
+    }
+
+    private fun sizeBytes(uri: Uri): Long? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun formatSize(bytes: Long): String {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (gb >= 1.0) String.format(java.util.Locale.US, "%.2f GB", gb)
+        else String.format(java.util.Locale.US, "%.1f MB", mb)
     }
 
     private fun name(uri: Uri): String {
         var result = uri.lastPathSegment ?: "archivo"
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) result = it.getString(0) ?: result
-        }
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) result = it.getString(0) ?: result
+            }
+        } catch (_: Exception) {}
         return result
     }
 
