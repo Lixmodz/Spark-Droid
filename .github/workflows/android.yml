@@ -72,7 +72,7 @@ jobs:
           LICENSE_STATUS=${PIPESTATUS[1]}
           set -e
           test "$LICENSE_STATUS" -eq 0
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-37"
+          "$SDKMANAGER" --channel=3 --install "platform-tools" "platforms;android-37"
       - name: Build upstream Android host without the large runtime payload
         working-directory: third_party/nx2arm/android
         run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
