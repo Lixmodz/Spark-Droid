@@ -58,7 +58,8 @@ jobs:
             "$UPSTREAM/packaging/android-apk/build_nx_extract.py" \
             "$UPSTREAM/packaging/android-apk/build_adrenotools.py" \
             scripts/verify_runtime_contract.py \
-            scripts/apply_spark_droid_overlay.py
+            scripts/apply_spark_droid_overlay.py \
+            scripts/integrate_spark_engine.py
           python3 scripts/verify_runtime_contract.py
           echo "Verified nx2arm source pin: $ACTUAL"
           echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
@@ -138,6 +139,8 @@ jobs:
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
       - name: Apply Spark-Droid launcher overlay
         run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Integrate Spark Engine and dedicated navigation
+        run: python3 scripts/integrate_spark_engine.py
       - name: Build APK with the complete nx2arm runtime payload
         working-directory: third_party/nx2arm
         env:
