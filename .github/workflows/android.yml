@@ -11,6 +11,9 @@ on:
         required: true
         default: false
         type: boolean
+concurrency:
+  group: spark-droid-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
