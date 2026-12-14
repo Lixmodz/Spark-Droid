@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  verify-upstream:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +50,33 @@ jobs:
             "$UPSTREAM/packaging/android-apk/build_adrenotools.py"
           echo "Verified nx2arm source pin: $ACTUAL"
           echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
+
+  upstream-host-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Build upstream Android host without the large runtime payload
+        working-directory: third_party/nx2arm/android
+        run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nx2arm-upstream-host-smoke-only
+          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
