@@ -261,7 +261,7 @@ resolver = '''    private fun resolveSharedTree(tree: Uri): File? = runCatching 
     }.getOrNull()
 
 '''
-if "resolveSharedTree" not in stage:
+if "private fun resolveSharedTree" not in stage:
     if anchor not in stage:
         fail("Could not locate stager traversal")
     stage = stage.replace(anchor, resolver + anchor, 1)
