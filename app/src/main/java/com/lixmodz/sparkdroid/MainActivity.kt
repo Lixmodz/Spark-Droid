@@ -55,7 +55,8 @@ class MainActivity : Activity() {
         body.addView(label("SPARK-DROID", 28, Color.WHITE, true))
         body.addView(label("DRAGON BALL: Sparking! ZERO", 17, Color.rgb(104, 220, 255), true))
         body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
-        body.addView(card("PERFIL", "Title ID: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\nObjetivo 60 FPS (no garantizados)"))
+        body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
+        body.addView(card("COMPATIBILIDAD", "NO PORTADO A ANDROID en la lista upstream arm-quick. Existe un perfil, pero no una configuración Android confirmada. Un intento futuro sería experimental; no se garantiza que arranque."))
         status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
         body.addView(status)
         body.addView(section("ARCHIVOS DEL JUEGO"))
@@ -74,7 +75,7 @@ class MainActivity : Activity() {
         folderLabel = label("Carpeta del juego: no seleccionada", 14, Color.LTGRAY); body.addView(folderLabel)
         body.addView(button("Seleccionar carpeta del juego") { pickFolder() })
         body.addView(section("VALIDACIÓN"))
-        body.addView(label("Esta etapa comprueba la selección y los nombres de archivo. No confirma Title ID, versión, integridad ni compatibilidad: eso requiere ejecutar el inspector real del motor.", 13, Color.LTGRAY))
+        body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. El inspector real de nx2arm requiere integrar primero su entorno Linux, porter Python y herramientas nativas. Consulta docs/INTEGRACION_NX2ARM.md.", 13, Color.LTGRAY))
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar / Jugar · motor pendiente") {
             status.text = "Estado: motor no integrado"
