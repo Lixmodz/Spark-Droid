@@ -477,7 +477,12 @@ class SparkLauncherActivity : ComponentActivity() {
             soc.isNotBlank() -> "SoC: $soc"
             else -> "SoC no identificado"
         }
-        return "$socLabel\nCPU: $cores procesadores lógicos · ABI: $abis\nVulkan: $vulkanText\nGPU: se comprobará mediante el runtime/driver; Android no expone siempre el nombre Adreno."
+        return listOf(
+            socLabel,
+            "CPU: $cores procesadores lógicos · ABI: $abis",
+            "Vulkan: $vulkanText",
+            "GPU: se comprobará mediante el runtime/driver; Android no expone siempre el nombre Adreno."
+        ).joinToString(System.lineSeparator())
     }
 
     private fun importProdKeys(uri: Uri) {
