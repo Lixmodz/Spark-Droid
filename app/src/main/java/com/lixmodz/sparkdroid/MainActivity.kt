@@ -78,6 +78,7 @@ class MainActivity : Activity() {
         body.addView(button("Seleccionar carpeta del juego") { pickFolder() })
         body.addView(section("VALIDACIÓN"))
         body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. El inspector real de nx2arm requiere integrar primero su entorno Linux, porter Python y herramientas nativas. Consulta docs/INTEGRACION_NX2ARM.md.", 13, Color.LTGRAY))
+        body.addView(button("Diagnóstico estático del motor") { diagnoseRuntime() })
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
         body.addView(button("Preparar / Jugar · motor pendiente") {
@@ -169,6 +170,17 @@ class MainActivity : Activity() {
         saveSelection()
         refreshLabels()
         status.text = "Estado: archivos seleccionados; contenido aún sin verificar"
+    }
+
+    private fun diagnoseRuntime() {
+        val checks = RuntimePreflight.inspect(this)
+        val passed = checks.count { it.passed }
+        addLog("Diagnóstico estático del runtime: $passed/${checks.size} comprobaciones presentes.")
+        checks.forEach { check ->
+            addLog((if (check.passed) "[OK] " else "[FALTA] ") + check.name + ": " + check.detail)
+        }
+        addLog("Este diagnóstico no inicia EnvironmentSetup ni confirma que el guest esté listo; el host nx2arm aún debe integrarse.")
+        status.text = "Estado: diagnóstico estático $passed/${checks.size}; motor aún no integrado"
     }
 
     private fun validate() {
