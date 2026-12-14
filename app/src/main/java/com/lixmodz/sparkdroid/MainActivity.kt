@@ -191,28 +191,58 @@ class MainActivity : Activity() {
     }
 
     private fun prepareLocalCopy() {
-        val files = mutableListOf<GameFileStager.StagedFile>()
-        base?.let { files.add(GameFileStager.StagedFile("base", it, name(it))) }
-        update?.let { files.add(GameFileStager.StagedFile("update", it, name(it))) }
+        val selectedFiles = mutableListOf<GameFileStager.StagedFile>()
+        base?.let { selectedFiles.add(GameFileStager.StagedFile("base", it, name(it))) }
+        update?.let { selectedFiles.add(GameFileStager.StagedFile("update", it, name(it))) }
         dlcs.forEachIndexed { index, uri ->
-            files.add(GameFileStager.StagedFile("dlc_${index + 1}", uri, name(uri)))
+            selectedFiles.add(GameFileStager.StagedFile("dlc_${index + 1}", uri, name(uri)))
         }
-        if (files.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("Falta el archivo base")
-                .setMessage("Selecciona primero el NSP o XCI del juego base. La copia de carpetas todavía no está implementada.")
+        if (selectedFiles.isEmpty() && gameFolder == null) {
+            AlertDialog.Builder(this).setTitle("Falta el juego")
+                .setMessage("Selecciona un archivo NSP/XCI o una carpeta que contenga archivos NSP/XCI.")
                 .setPositiveButton("Aceptar", null).show()
             return
         }
-        val total = GameFileStager.estimateBytes(this, files)
-        val amount = total?.let { String.format(java.util.Locale.US, "%.2f GB", it / (1024.0 * 1024.0 * 1024.0)) }
-            ?: "tamaño no disponible"
-        val message = "Se creará una segunda copia dentro del almacenamiento privado de Spark-Droid. " +
-            "Esto puede ocupar aproximadamente $amount adicional. No combina ni valida el juego. " +
-            "La carpeta seleccionada, si existe, no se copiará en esta versión. ¿Continuar?"
+
+        status.text = "Estado: examinando archivos seleccionados…"
+        addLog("Buscando archivos NSP/XCI en la selección. No se modifica el contenido original.")
+        Thread {
+            try {
+                val folderFiles = gameFolder?.let {
+                    GameFileStager.collectFolderFiles(this, it)
+                } ?: emptyList()
+                val knownUris = selectedFiles.map { it.uri.toString() }.toSet()
+                val uniqueFolderFiles = folderFiles.filter { it.uri.toString() !in knownUris }
+                val allFiles = selectedFiles + uniqueFolderFiles
+                if (allFiles.isEmpty()) throw IllegalStateException(
+                    "No se encontraron archivos NSP/XCI en la selección."
+                )
+                val total = GameFileStager.estimateBytes(this, allFiles) ?: -1L
+                runOnUiThread { confirmLocalCopy(allFiles, total, uniqueFolderFiles.size) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Estado: no se pudieron examinar los archivos"
+                    addLog("Error al examinar la carpeta: " + (error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }.start()
+    }
+
+    private fun confirmLocalCopy(
+        files: List<GameFileStager.StagedFile>,
+        total: Long,
+        folderCount: Int
+    ) {
+        val amount = if (total >= 0L) String.format(
+            java.util.Locale.US, "%.2f GB", total / (1024.0 * 1024.0 * 1024.0)
+        ) else "tamaño no disponible"
+        val message = "Se copiarán ${files.size} archivo(s) NSP/XCI (incluidos ${folderCount} encontrados " +
+            "dentro de la carpeta). Se creará una segunda copia privada de aproximadamente $amount. " +
+            "No se combinan, convierten ni validan los archivos. ¿Continuar?"
         AlertDialog.Builder(this).setTitle("Preparar archivos localmente")
             .setMessage(message)
             .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Copiar") { _, _ -> startLocalCopy(files, total ?: -1L) }
+            .setPositiveButton("Copiar") { _, _ -> startLocalCopy(files, total) }
             .show()
     }
 
