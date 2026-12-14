@@ -328,7 +328,7 @@ class SparkLauncherActivity : ComponentActivity() {
                             val line = reader.readLine() ?: break
                             tail.addLast(line)
                             while (tail.size > 14) tail.removeFirst()
-                            val visible = tail.joinToString("\\n")
+                            val visible = tail.joinToString("\n")
                             withContext(Dispatchers.Main) {
                                 report = visible
                                 status = "Preparando juego… el progreso detallado aparece abajo."
