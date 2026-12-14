@@ -172,7 +172,7 @@ helpers = '''    private fun refreshPreparedGame() {
                     snapshotFlow { sparkEngine.preparedPack() }.first { it != null }
                 } ?: error("La biblioteca no contiene un paquete preparado de Sparking! ZERO.")
                 gamePackPath = pack.absolutePath
-                sparkEngine.launchGame(this@SparkLauncherActivity, pack)
+                sparkEngine.launchGame(this@SparkLauncherActivity)
                 gameStateText = "Iniciando el juego mediante GameActivity de nx2arm…"
             } catch (error: Exception) {
                 gameReady = false
@@ -250,18 +250,19 @@ stager.write_text(stage, encoding="utf-8")
 
 (java / "SparkEngine.kt").write_text("""package com.nx.android
 
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import com.nx.android.appstate.LibraryState
+import com.nx.android.data.Player
 import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
+import com.nx.android.domain.Ported
 import com.nx.android.domain.environment.EnvironmentSetup
-import com.nx.android.game.GameActivity
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Spark-Droid facade over nx2arm's actual inspector, foreground porter, library and game Activity. */
+/** Spark-Droid facade over nx2arm's actual inspector, PortService, library and Player launch path. */
 @Singleton
 class SparkEngine @Inject constructor(
     private val inspector: GameInspector,
@@ -278,24 +279,26 @@ class SparkEngine @Inject constructor(
 
     fun startPreparation(context: Context, sourcePath: String, keysPath: String, experimental: Boolean) {
         check(environment.ready) { "El Runtime nx2arm todavía no está listo." }
-        check(File(sourcePath).exists()) { "No se encuentra el juego seleccionado." }
+        check(File(sourcePath).isFile) { "No se encuentra el archivo base seleccionado." }
         check(File(keysPath).isFile) { "No se encuentra prod.keys." }
         PortService.start(context, sourcePath, keysPath, false, false, experimental, -1)
     }
 
-    fun preparedPack(): File? {
+    fun preparedPort(): Ported? {
         val entry = library.visible().firstOrNull { it.titleId.equals(TITLE_ID, ignoreCase = true) } ?: return null
-        return library.packDirOf(entry)?.takeIf { it.isDirectory }
+        return library.portOf(entry)
     }
 
-    fun launchGame(context: Context, pack: File) {
-        require(pack.isDirectory) { "El paquete preparado ya no está disponible." }
-        val intent = Intent(context, GameActivity::class.java)
-            .putExtra(GameActivity.EXTRA_PACK, pack.absolutePath)
-            .putExtra(GameActivity.EXTRA_TITLE_ID, TITLE_ID)
-            .putExtra(GameActivity.EXTRA_NAME, GAME_NAME)
-        context.startActivity(intent)
+    fun preparedPack(): File? = preparedPort()?.pack?.takeIf { it.isDirectory }
+
+    fun launchGame(activity: Activity) {
+        val port = preparedPort() ?: error("La biblioteca no contiene un paquete preparado de Sparking! ZERO.")
+        var accepted = false
+        Player.run(activity, port, GAME_NAME) { accepted = it }
+        check(accepted) { "nx2arm no aceptó la solicitud de inicio." }
     }
+
+    fun isGameRunning(context: Context): Boolean = Player.playProcessAlive(context)
 }
 """, encoding="utf-8")
 
