@@ -14,12 +14,42 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Verify pinned nx2arm source
+      - name: Verify pinned nx2arm runtime source
+        shell: bash
         run: |
-          test -f third_party/nx2arm/android/app/build.gradle.kts
-          test -f third_party/nx2arm/android/app/src/main/java/com/nx/android/data/PortInspector.kt
-          test -f third_party/nx2arm/packaging/android-apk/build_apk.sh
-          git -C third_party/nx2arm rev-parse HEAD
+          set -euo pipefail
+          UPSTREAM=third_party/nx2arm
+          EXPECTED=ac679f3aa1a3d6b41d590e409c692a04e8734bf5
+          ACTUAL="$(git -C "$UPSTREAM" rev-parse HEAD)"
+          test "$ACTUAL" = "$EXPECTED"
+          for file in \
+            android/app/build.gradle.kts \
+            android/app/src/main/AndroidManifest.xml \
+            android/app/src/main/java/com/nx/android/MainActivity.kt \
+            android/app/src/main/java/com/nx/android/NxApp.kt \
+            android/app/src/main/java/com/nx/android/PortService.kt \
+            android/app/src/main/java/com/nx/android/ExportService.kt \
+            android/app/src/main/java/com/nx/android/data/PortInspector.kt \
+            android/app/src/main/java/org/nx2a/GameFiles.java \
+            porter/phone_cli.py \
+            porter/phone_port.py \
+            packaging/android-apk/build_apk.sh \
+            packaging/android-apk/build_assets.py \
+            packaging/android-apk/build_toolchain.py \
+            packaging/android-apk/build_nx_extract.py \
+            packaging/android-apk/build_adrenotools.py; do
+            test -f "$UPSTREAM/$file" || { echo "Missing upstream runtime component: $file"; exit 1; }
+          done
+          bash -n "$UPSTREAM/packaging/android-apk/build_apk.sh"
+          python3 -m py_compile \
+            "$UPSTREAM/porter/phone_cli.py" \
+            "$UPSTREAM/porter/phone_port.py" \
+            "$UPSTREAM/packaging/android-apk/build_assets.py" \
+            "$UPSTREAM/packaging/android-apk/build_toolchain.py" \
+            "$UPSTREAM/packaging/android-apk/build_nx_extract.py" \
+            "$UPSTREAM/packaging/android-apk/build_adrenotools.py"
+          echo "Verified nx2arm source pin: $ACTUAL"
+          echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,7 +57,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+      - name: Build Spark-Droid launcher APK (without nx2arm payload)
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
