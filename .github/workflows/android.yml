@@ -159,9 +159,12 @@ jobs:
         working-directory: third_party/nx2arm
         env:
           GH_TOKEN: ${{ github.token }}
+          DOTNET: /usr/share/dotnet/dotnet
         shell: bash
         run: |
           set -euo pipefail
+          test -x "$DOTNET"
+          "$DOTNET" --info
           bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD --edge-ref HEAD
       - name: Create a profile ZIP containing only Sparking! ZERO
         shell: bash
