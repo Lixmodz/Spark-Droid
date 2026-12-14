@@ -38,9 +38,17 @@ object GameFileStager {
         var copied = 0L
         try {
             files.forEachIndexed { index, item ->
+                // Keep original dump names/extensions so the upstream NSP scanner can identify them.
                 val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    .take(100).ifBlank { "game-file" }
-                val output = File(destination, "%02d_%s_%s".format(index + 1, item.role, safeName))
+                    .take(120).ifBlank { "game-file.nsp" }
+                val original = File(safeName)
+                var output = File(destination, safeName)
+                if (output.exists()) {
+                    val stem = original.nameWithoutExtension
+                    val ext = original.extension
+                    output = File(destination, stem + "_" + item.role + "_" + index +
+                        (if (ext.isNotBlank()) ".$ext" else ""))
+                }
                 val input = context.contentResolver.openInputStream(item.uri)
                     ?: throw IllegalStateException("Android no pudo abrir ${item.name}.")
                 input.use { source ->
