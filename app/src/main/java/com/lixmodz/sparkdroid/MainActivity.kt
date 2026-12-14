@@ -1,6 +1,8 @@
 package com.lixmodz.sparkdroid
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.ProgressDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -77,6 +79,7 @@ class MainActivity : Activity() {
         body.addView(section("VALIDACIÓN"))
         body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. El inspector real de nx2arm requiere integrar primero su entorno Linux, porter Python y herramientas nativas. Consulta docs/INTEGRACION_NX2ARM.md.", 13, Color.LTGRAY))
         body.addView(button("Comprobar selección") { validate() })
+        body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
         body.addView(button("Preparar / Jugar · motor pendiente") {
             status.text = "Estado: motor no integrado"
             addLog("Inicio bloqueado: falta integrar el entorno, inspector y motor nx2arm.")
@@ -185,6 +188,70 @@ class MainActivity : Activity() {
         status.text = "Estado: selección básica correcta; identidad pendiente"
         addLog(summary)
         addLog("Pendiente: inspección interna de Title ID/versión, validación de update/DLC e integración del motor.")
+    }
+
+    private fun prepareLocalCopy() {
+        val files = mutableListOf<GameFileStager.StagedFile>()
+        base?.let { files.add(GameFileStager.StagedFile("base", it, name(it))) }
+        update?.let { files.add(GameFileStager.StagedFile("update", it, name(it))) }
+        dlcs.forEachIndexed { index, uri ->
+            files.add(GameFileStager.StagedFile("dlc_${index + 1}", uri, name(uri)))
+        }
+        if (files.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Falta el archivo base")
+                .setMessage("Selecciona primero el NSP o XCI del juego base. La copia de carpetas todavía no está implementada.")
+                .setPositiveButton("Aceptar", null).show()
+            return
+        }
+        val total = GameFileStager.estimateBytes(this, files)
+        val amount = total?.let { String.format(java.util.Locale.US, "%.2f GB", it / (1024.0 * 1024.0 * 1024.0)) }
+            ?: "tamaño no disponible"
+        val message = "Se creará una segunda copia dentro del almacenamiento privado de Spark-Droid. " +
+            "Esto puede ocupar aproximadamente $amount adicional. No combina ni valida el juego. " +
+            "La carpeta seleccionada, si existe, no se copiará en esta versión. ¿Continuar?"
+        AlertDialog.Builder(this).setTitle("Preparar archivos localmente")
+            .setMessage(message)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Copiar") { _, _ -> startLocalCopy(files, total ?: -1L) }
+            .show()
+    }
+
+    private fun startLocalCopy(files: List<GameFileStager.StagedFile>, total: Long) {
+        val progress = ProgressDialog(this).apply {
+            setTitle("Preparando archivos")
+            setMessage("Copiando archivos al almacenamiento privado…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = total <= 0L
+            max = 100
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            try {
+                val folder = GameFileStager.copy(this, files) { copied, expected ->
+                    runOnUiThread {
+                        if (expected > 0L) {
+                            progress.isIndeterminate = false
+                            progress.progress = ((copied * 100L) / expected).toInt().coerceIn(0, 100)
+                            progress.setMessage("Copiado: " + String.format(java.util.Locale.US, "%.2f / %.2f GB",
+                                copied / (1024.0 * 1024.0 * 1024.0), expected / (1024.0 * 1024.0 * 1024.0)))
+                        }
+                    }
+                }
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: copia local preparada; contenido sin verificar"
+                    addLog("Copia local creada: " + folder.absolutePath)
+                    addLog("La copia es solo staging; todavía no hay inspector ni motor integrado.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: no se pudo preparar la copia"
+                    addLog("Error al copiar: " + (error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }.start()
     }
 
     private fun restoreSelection() {
