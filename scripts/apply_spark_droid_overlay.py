@@ -72,6 +72,57 @@ env_source, check_count = re.subn(
 )
 if check_count != 1:
     raise SystemExit("[spark-overlay] ERROR: could not add the Runtime verification timeout")
+
+# The interpreter patcher and globalization helper also launch guest processes. Bound those
+# waits as well, otherwise the dialog can remain on "Instalando..." after extraction reached 99%.
+env_source, patch_wait_count = re.subn(
+    r'                val code = p\.waitFor\(\)\n                val tail = log\.readText\(\)',
+    '''                if (!p.waitFor(120, TimeUnit.SECONDS)) {
+                    p.destroyForcibly()
+                    throw IOException("La preparación de intérpretes superó 120 segundos en ${t.name}.")
+                }
+                val code = p.exitValue()
+                val tail = log.readText()''',
+    env_source,
+    count=1,
+)
+if patch_wait_count != 1:
+    raise SystemExit("[spark-overlay] ERROR: could not add the interpreter-patching timeout")
+
+env_source, globalization_count = re.subn(
+    r'    private fun fixGlobalization\(\) \{[\\s\\S]*?\n    \}\n\n    /\*\*',
+    """    private fun fixGlobalization() {
+        val script = File(tool, "tools/fix_globalization.py")
+        val sdk = File(tool, "toolchain/dotnet")
+        if (!script.exists() || !sdk.isDirectory) return
+        try {
+            val p = startGuest(listOf(script.absolutePath, sdk.absolutePath))
+            val output = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    p.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line -> output.append(line).append(System.lineSeparator()) }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            if (!p.waitFor(120, TimeUnit.SECONDS)) {
+                p.destroyForcibly()
+                reader.join(1000)
+                throw IOException("La configuración de .NET superó 120 segundos.")
+            }
+            reader.join(1500)
+            Log.i(TAG, "globalization: ${output.toString().trim()}")
+        } catch (e: Exception) {
+            Log.e(TAG, "globalization: ${e.message}")
+        }
+    }
+
+    /**""",
+    env_source,
+    count=1,
+)
+if globalization_count != 1:
+    raise SystemExit("[spark-overlay] ERROR: could not add the globalization timeout")
 ENV_SOURCE.write_text(env_source, encoding="utf-8")
 
 if not ENV_BUILD_SOURCE.is_file():
