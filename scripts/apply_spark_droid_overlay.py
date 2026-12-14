@@ -26,7 +26,7 @@ if not MANIFEST.is_file() or not STRINGS.is_file() or not BUILD.is_file():
 # Keep the single installed package identity requested for Spark-Droid. The Kotlin namespace
 # remains com.nx.android because upstream source packages and generated R references use it.
 build_gradle = BUILD.read_text(encoding="utf-8")
-app_id_pattern = r'applicationId\\s*=\\s*"com\\.nx\\.arm"'
+app_id_pattern = r'applicationId\s*=\s*"com\.nx\.arm"'
 if not re.search(app_id_pattern, build_gradle):
     if 'applicationId = "com.lixmodz.sparkdroid"' not in build_gradle:
         fail("upstream applicationId changed; review package migration before building")
