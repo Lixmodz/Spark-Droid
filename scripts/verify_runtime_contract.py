@@ -31,9 +31,9 @@ spark_main = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/MainActivity.
 preflight = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/RuntimePreflight.kt")
 
 require('id("com.android.application")' in up_build, "nx2arm conserva su plugin Android application")
-require(re.search(r"compileSdk\s*=\s*37\b", up_build) is not None, "nx2arm requiere compileSdk 37")
-require(re.search(r"minSdk\s*=\s*28\b", up_build) is not None, "nx2arm conserva minSdk 28")
-require(re.search(r"targetSdk\s*=\s*28\b", up_build) is not None, "nx2arm conserva targetSdk 28 por su contrato W^X")
+require(re.search(r"compileSdk\\s*=\\s*37\\b", up_build) is not None, "nx2arm requiere compileSdk 37")
+require(re.search(r"minSdk\\s*=\\s*28\\b", up_build) is not None, "nx2arm conserva minSdk 28")
+require(re.search(r"targetSdk\\s*=\\s*28\\b", up_build) is not None, "nx2arm conserva targetSdk 28 por su contrato W^X")
 require('"arm64-v8a"' in up_build, "nx2arm declara ABI arm64-v8a")
 for plugin in (
     'id("org.jetbrains.kotlin.plugin.compose")',
@@ -69,6 +69,10 @@ require("motor no integrado" in spark_main.lower(),
         "la acción de jugar sigue bloqueada mientras falta el motor")
 require('button("Diagnóstico estático del motor")' in spark_main,
         "Launcher expone el diagnóstico estático del runtime")
-require("EnvironmentSetup" in preflight and "does not" not in preflight,
-        "preflight declara que las comprobaciones son estáticas y no sustituyen EnvironmentSetup")
+require(
+    "EnvironmentSetup" in preflight
+    and "does not prove" in preflight
+    and "Static checks only" in preflight,
+    "preflight declara que las comprobaciones son estáticas y no sustituyen EnvironmentSetup",
+)
 print("PASS: contrato de migración verificado. Esto NO certifica payload, inspección ni ejecución del juego.")
