@@ -552,10 +552,19 @@ class SparkLauncherActivity : ComponentActivity() {
                 }
                 status = "nx2arm está preparando Sparking! ZERO dentro de Spark-Droid…"
                 val terminal = withTimeout(6L * 60L * 60L * 1000L) {
-                    snapshotFlow { portState.phase }.first {
-                        it == PortPhase.DONE || it == PortPhase.FAILED ||
-                            it == PortPhase.CANCELLED || it == PortPhase.INTERRUPTED
+                    while (portState.phase == PortPhase.RUNNING) {
+                        val liveSeconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
+                        preparationElapsed = "${liveSeconds / 60} min ${liveSeconds % 60} s"
+                        val liveLog = portState.log.takeLast(18).joinToString("\\n")
+                        report = buildString {
+                            appendLine("Etapa ${portState.stageOf}/${portState.stages}: ${portState.stageName}")
+                            if (portState.stageStep.isNotBlank()) appendLine("Subproceso: ${portState.stageStep}")
+                            if (portState.stageNote.isNotBlank()) appendLine("Actividad: ${portState.stageNote}")
+                            if (liveLog.isNotBlank()) appendLine(liveLog)
+                        }
+                        kotlinx.coroutines.delay(1000)
                     }
+                    portState.phase
                 }
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
                 preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
