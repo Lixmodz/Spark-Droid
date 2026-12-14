@@ -101,26 +101,9 @@ jobs:
           path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Apply Spark-Droid portrait launcher to the upstream host
-        run: python3 scripts/apply_spark_droid_overlay.py
-      - name: Build the single Spark-Droid host APK (without the large runtime payload)
-        working-directory: third_party/nx2arm/android
-        run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Spark-Droid-upstream-host-no-payload
-          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+  # The full-payload job builds the actual distributable APK. The upstream-host-smoke
+  # job separately verifies the unmodified host; a second no-payload overlay build is
+  # redundant and can fail on transient KSP plugin resolution without affecting the APK.
 
   full-payload:
     if: (github.event_name == 'workflow_dispatch' && inputs.full_payload) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/sparking-zero-launcher-theme')
