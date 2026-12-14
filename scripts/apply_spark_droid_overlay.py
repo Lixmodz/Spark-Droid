@@ -112,25 +112,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.nx.android.data.PrefsStore
+import com.nx.android.domain.GameInspector
+import com.nx.android.domain.GameRead
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
-/** Portrait Spark-Droid front page. The upstream host remains the runtime owner. */
+/** Portrait Spark-Droid screen with SAF staging and the real upstream porter inspector. */
+@AndroidEntryPoint
 class SparkLauncherActivity : ComponentActivity() {
+    @Inject lateinit var gameInspector: GameInspector
+    @Inject lateinit var prefs: PrefsStore
+
+    private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
+    private var selectedFolder by mutableStateOf<Uri?>(null)
+    private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
+
+    companion object {
+        private const val TITLE_ID = "010035F022078000"
+        private const val PREFS = "spark_launcher"
+        private const val TREE_URI = "game_tree_uri"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
         setContent {
-            val folderPrefs = getSharedPreferences("spark_launcher", MODE_PRIVATE)
-            var selectedFolder by remember { mutableStateOf(folderPrefs.getString("game_tree_uri", null)?.let(Uri::parse)) }
             val folderPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
                 if (uri != null) {
                     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    runCatching {
-                        contentResolver.takePersistableUriPermission(uri, flags)
-                    }
+                    runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                     selectedFolder = uri
-                    folderPrefs.edit().putString("game_tree_uri", uri.toString()).apply()
+                    folderPrefs.edit().putString(TREE_URI, uri.toString()).apply()
+                    status = "Carpeta seleccionada. Aún falta inspeccionar su contenido."
+                    report = "Inspección pendiente."
                 }
             }
 
@@ -140,27 +163,17 @@ class SparkLauncherActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text("SPARK-DROID", style = MaterialTheme.typography.headlineLarge)
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            "DRAGON BALL: Sparking! ZERO",
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Text("DRAGON BALL: Sparking! ZERO", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Nintendo Switch · Title ID $TITLE_ID")
+                        Spacer(Modifier.height(22.dp))
+                        Text("ARCHIVOS DEL JUEGO", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        Text("Nintendo Switch · 010035F022078000")
-                        Spacer(Modifier.height(24.dp))
-                        Text(
-                            "Selecciona la carpeta de tus archivos locales del juego. " +
-                                "Esta pantalla solo conserva el acceso SAF; todavía no confirma " +
-                                "que el contenido sea válido ni que el juego pueda ejecutarse."
-                        )
-                        Spacer(Modifier.height(16.dp))
                         Button(
                             onClick = { folderPicker.launch(selectedFolder) },
                             modifier = Modifier.fillMaxWidth()
@@ -168,26 +181,200 @@ class SparkLauncherActivity : ComponentActivity() {
                             Text(if (selectedFolder == null) "Seleccionar carpeta del juego" else "Cambiar carpeta")
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(selectedFolder?.toString() ?: "Carpeta: no seleccionada")
-                        Spacer(Modifier.height(24.dp))
+                        Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
+                        Spacer(Modifier.height(18.dp))
+                        Button(
+                            onClick = { inspectSelectedFolder() },
+                            enabled = selectedFolder != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Preparar e inspeccionar archivos") }
+                        Spacer(Modifier.height(18.dp))
+                        Text("ESTADO", style = MaterialTheme.typography.titleMedium)
+                        Text(status)
+                        Spacer(Modifier.height(12.dp))
+                        Text("RESULTADO DEL INSPECTOR", style = MaterialTheme.typography.titleMedium)
+                        Text(report)
+                        Spacer(Modifier.height(20.dp))
                         Button(
                             onClick = {
                                 startActivity(Intent(this@SparkLauncherActivity, MainActivity::class.java))
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Abrir motor nx2arm")
-                        }
-                        Spacer(Modifier.height(12.dp))
+                        ) { Text("Abrir configuración del motor nx2arm") }
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            "El motor se mantiene como componente interno de esta misma aplicación. " +
-                                "La selección de carpeta aún debe conectarse al inspector y al proceso de preparación."
+                            "El inspector usa el porter real de nx2arm. La validación del Title ID no " +
+                                "significa que el juego ya sea compatible ni que pueda ejecutarse."
                         )
                     }
                 }
             }
         }
     }
+
+    private fun inspectSelectedFolder() {
+        val tree = selectedFolder ?: return
+        lifecycleScope.launch {
+            status = "Buscando archivos NSP/XCI en la carpeta…"
+            report = "Preparando copia privada para el inspector."
+            try {
+                val staged = withContext(Dispatchers.IO) {
+                    SparkGameStager.stage(this@SparkLauncherActivity, tree) { done, total ->
+                        runOnUiThread {
+                            status = if (total > 0L) {
+                                "Copiando archivos: ${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                            } else {
+                                "Copiando archivos: ${done / (1024 * 1024)} MB"
+                            }
+                        }
+                    }
+                }
+                status = "Archivos preparados. Ejecutando inspector nx2arm…"
+                when (val result = gameInspector.inspect(staged.absolutePath, prefs.keys, "")) {
+                    is GameRead.Failed -> {
+                        status = when (result.kind) {
+                            GameRead.Kind.ENV_NOT_READY -> "El entorno nx2arm todavía no está preparado."
+                            GameRead.Kind.TIMEOUT -> "El inspector superó el tiempo límite."
+                            GameRead.Kind.NO_ANSWER -> "El inspector no devolvió un resultado."
+                            else -> "El inspector encontró un problema."
+                        }
+                        report = result.message.ifBlank { "No se recibió información del porter." }
+                    }
+                    is GameRead.Report -> {
+                        val info = result.info
+                        val matches = info.titleId.equals(TITLE_ID, ignoreCase = true)
+                        status = if (matches) "Title ID confirmado: coincide con Sparking! ZERO."
+                            else "El contenido inspeccionado no coincide con el Title ID esperado."
+                        report = buildString {
+                            appendLine("Nombre: ${info.name.ifBlank { "No identificado" }}")
+                            appendLine("Title ID detectado: ${info.titleId.ifBlank { "No disponible" }}")
+                            appendLine("Perfil Android: ${info.status}")
+                            appendLine("Compatible según perfil: ${info.supported}")
+                            appendLine("Experimental: ${info.experimental}")
+                            appendLine("Versión de paquete: ${info.packVersion.ifBlank { "No disponible" }}")
+                            appendLine("Actualizaciones encontradas: ${info.updates.size}")
+                            info.updates.forEach { appendLine("  • ${it.version} · ${it.name}") }
+                            appendLine("DLC encontrados: ${info.dlc.size}")
+                            if (info.reason.isNotBlank()) appendLine("Motivo: ${info.reason}")
+                            if (!matches) appendLine("La ejecución queda bloqueada por discrepancia de identidad.")
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                status = "No se pudo preparar o inspeccionar la carpeta."
+                report = error.message ?: error.javaClass.simpleName
+            }
+        }
+    }
 }
 """, encoding="utf-8")
+STAGER = HOST / "java" / "com" / "nx" / "android" / "SparkGameStager.kt"
+STAGER.write_text("""package com.nx.android
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+import java.io.FileOutputStream
+
+/** SAF folder copier for the single-game launcher. Keeps relative paths and rejects unsafe paths. */
+object SparkGameStager {
+    private data class Item(val uri: Uri, val relativePath: String)
+    private const val MAX_FILES = 500
+    private const val MAX_DEPTH = 16
+
+    fun stage(context: Context, tree: Uri, onProgress: (Long, Long) -> Unit): File {
+        val items = collect(context, tree)
+        require(items.isNotEmpty()) { "No se encontraron archivos NSP/XCI en la carpeta seleccionada." }
+        val total = items.sumOf { sizeOf(context, it.uri) ?: 0L }
+        val destination = File(context.filesDir, "spark-droid-source")
+        if (destination.exists() && !destination.deleteRecursively()) {
+            throw IllegalStateException("No se pudo limpiar la copia anterior.")
+        }
+        require(destination.mkdirs()) { "No se pudo crear el almacenamiento privado." }
+        var copied = 0L
+        try {
+            val used = mutableSetOf<String>()
+            items.forEachIndexed { index, item ->
+                val segments = item.relativePath.split('/', '\\')
+                    .filter { it.isNotBlank() && it != "." && it != ".." }
+                    .map { it.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "file" } }
+                    .toMutableList()
+                require(segments.isNotEmpty()) { "Ruta vacía en el proveedor de documentos." }
+                var relative = segments.joinToString("/")
+                if (!used.add(relative.lowercase())) {
+                    val last = segments.last()
+                    segments[segments.lastIndex] = "${last.substringBeforeLast('.', last)}_$index.${last.substringAfterLast('.', "nsp")}"
+                    relative = segments.joinToString("/")
+                    require(used.add(relative.lowercase())) { "Hay nombres de archivo duplicados." }
+                }
+                val output = File(destination, relative)
+                require(output.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
+                    "Ruta de destino no válida."
+                }
+                output.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("No se pudo crear una subcarpeta.") }
+                val input = context.contentResolver.openInputStream(item.uri)
+                    ?: error("Android no pudo abrir ${item.relativePath}.")
+                input.use { source ->
+                    FileOutputStream(output).use { sink ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val n = source.read(buffer)
+                            if (n < 0) break
+                            sink.write(buffer, 0, n)
+                            copied += n
+                            onProgress(copied, total)
+                        }
+                        sink.fd.sync()
+                    }
+                }
+            }
+            return destination
+        } catch (e: Exception) {
+            destination.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun collect(context: Context, tree: Uri): List<Item> {
+        val result = mutableListOf<Item>()
+        val visited = mutableSetOf<String>()
+        fun visit(parentId: String, depth: Int, prefix: String) {
+            require(depth <= MAX_DEPTH) { "La carpeta supera el límite de profundidad ($MAX_DEPTH)." }
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            context.contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idCol) ?: continue
+                    if (!visited.add(id)) continue
+                    val name = cursor.getString(nameCol) ?: "archivo"
+                    val path = if (prefix.isBlank()) name else "$prefix/$name"
+                    if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        visit(id, depth + 1, path)
+                    } else if (name.substringAfterLast('.', "").lowercase() in setOf("nsp", "xci")) {
+                        result += Item(DocumentsContract.buildDocumentUriUsingTree(tree, id), path)
+                        require(result.size <= MAX_FILES) { "La carpeta contiene más de $MAX_FILES archivos NSP/XCI." }
+                    }
+                }
+            } ?: error("Android no pudo leer el contenido de la carpeta.")
+        }
+        visit(DocumentsContract.getTreeDocumentId(tree), 0, "")
+        return result
+    }
+
+    private fun sizeOf(context: Context, uri: Uri): Long? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+        }
+    }.getOrNull()
+}
+""", encoding="utf-8")
+
 print("[spark-overlay] Applied portrait Spark-Droid entry screen; upstream runtime components were left intact.")
