@@ -69,6 +69,10 @@ sin marcar (`[ ]`). Eso significa que existe una referencia/perfil, pero no una 
 
 La revisión fijada expone `python -m porter.phone_cli inspect <archivo-o-carpeta> --json`. Para la integración de Spark-Droid, el candidato de entrada es la carpeta privada devuelta por `GameFileStager.copy(...)`, no el URI SAF original: el proceso Linux invitado necesita una ruta local legible. El inspector escanea esa carpeta y devuelve JSON con `title_id`, `base`, `updates[]`, `dlc[]`, `profile`, `android`, `versions[]`, `pack`, `supported`, `reason`, `compressed[]` y `experimental`. La inspección no extrae ni convierte paquetes. Si el dump no contiene un ticket o etiqueta de Title ID, upstream puede necesitar una ruta local de claves seleccionada por el usuario; no se deben registrar sus contenidos ni incorporarlas al repositorio. Spark-Droid aún no tiene el guest launcher ni `EnvironmentSetup`, por lo que este contrato describe la integración pendiente y no una función ya disponible.
 
+## Referencia del ZIP de diagnóstico del juego
+
+Los datos recuperados del ZIP anterior están documentados en [REFERENCIA_ZIP_SPARKING_ZERO.md](REFERENCIA_ZIP_SPARKING_ZERO.md). La referencia identifica `010035F022078000`, versión `2.0.76`, los archivos de log/entorno/JSON y las cachés Vulkan. También registra que las métricas proceden de Adreno 740, no del Adreno 830 del dispositivo destino. El ZIP original no está disponible en los archivos de esta sesión, así que esos datos aún deben cotejarse con el adjunto antes de extraer parámetros concretos. Las cachés de shaders/pipelines no se deben asumir portables entre GPUs o drivers.
+
 ## Ruta de integración pendiente
 
 1. Migrar las clases upstream necesarias de entorno, guest launcher, inspector, runner, almacenamiento y servicio, adaptando los paquetes y el ciclo de vida a Spark-Droid.
