@@ -29,6 +29,7 @@ spark_build = read(ROOT / "app/build.gradle.kts")
 spark_manifest = read(ROOT / "app/src/main/AndroidManifest.xml")
 spark_main = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/MainActivity.kt")
 preflight = read(ROOT / "app/src/main/java/com/lixmodz/sparkdroid/RuntimePreflight.kt")
+zip_reference = read(ROOT / "docs/REFERENCIA_ZIP_SPARKING_ZERO.md")
 
 require('id("com.android.application")' in up_build, "nx2arm conserva su plugin Android application")
 require(re.search(r"compileSdk\s*=\s*37\b", up_build) is not None, "nx2arm requiere compileSdk 37")
@@ -78,6 +79,21 @@ for token in ("val rootfs =", "val tool =", "val configs =", "val ports =", "val
 for token in ("build_toolchain.py", "build_assets.py", "build_adrenotools.py", "payload-arm64.tar.gz", "Python 3.11+"):
     require(token in packager, f"pipeline de APK incluye requisito de runtime: {token}")
 
+
+for token in (
+    "`010035F022078000`",
+    "`2.0.76`",
+    "`nx2a-data.json`",
+    "`log.txt`",
+    "`env.txt`",
+    "`shaders.dmsv`",
+    "`vk_pipeline_cache.bin`",
+    "`vk_pipelines.bin`",
+    "Adreno 740",
+    "Adreno 830",
+    "no es una garantía",
+):
+    require(token in zip_reference, f"referencia del ZIP Sparking! ZERO documentada: {token}")
 
 require('applicationId = "com.lixmodz.sparkdroid"' in spark_build,
         "applicationId final sigue siendo com.lixmodz.sparkdroid")
