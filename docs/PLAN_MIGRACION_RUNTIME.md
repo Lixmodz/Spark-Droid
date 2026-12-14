@@ -92,7 +92,7 @@ La pantalla del Launcher ya puede recorrer una carpeta seleccionada mediante Sto
 - muestra el número de archivos y el tamaño estimado antes de crear la copia privada;
 - elimina la copia parcial si ocurre un error durante la transferencia.
 
-Esto es únicamente staging de archivos. No extrae contenido, no combina paquetes, no valida Title ID ni versión y no ejecuta el porter. La estructura de subcarpetas se aplana durante la copia, por lo que el inspector debe recibir una carpeta de paquetes NSP/XCI y no se debe interpretar este paso como un port completo.
+Esto es únicamente staging de archivos. No extrae contenido, no combina paquetes, no valida Title ID ni versión y no ejecuta el porter. La copia conserva la ruta relativa de las subcarpetas seleccionadas (sanitizando cada segmento y evitando rutas fuera del destino), para no mezclar paquetes que tengan el mismo nombre en carpetas distintas. Los archivos elegidos individualmente quedan en la raíz de staging. Esto prepara mejor la entrada para el inspector, pero no se debe interpretar como un port completo.
 
 ## Nueva validación automatizada del host upstream
 
