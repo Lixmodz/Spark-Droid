@@ -25,7 +25,7 @@ src = src.replace(
     "import kotlinx.coroutines.withTimeout\nimport kotlinx.coroutines.withTimeoutOrNull\n"
 )
 src = src.replace("import com.nx.android.appstate.EnvBuildState\n",
-                  "import com.nx.android.appstate.EnvBuildState\nimport com.nx.android.game.GameActivity\n")
+                  "import com.nx.android.appstate.EnvBuildState\nimport com.nx.android.data.AppLog\nimport com.nx.android.data.GameLog\n")
 src = src.replace("    @Inject lateinit var gameInspector: GameInspector\n",
                   "    @Inject lateinit var gameInspector: GameInspector\n    @Inject lateinit var sparkEngine: SparkEngine\n")
 src = src.replace('    private var settingsOpen by mutableStateOf(false)\n',
@@ -91,7 +91,9 @@ ui = '''                        when (selectedSection) {
                                 if (gamePackPath.isNotBlank()) Text("Paquete: $gamePackPath", color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
                                 Text(status, color = Color.White)
                                 Text(report, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
-                                CloudActionButton(label = "Actualizar diagnóstico", modifier = Modifier.fillMaxWidth(), onClick = { refreshPreparedGame() })
+                                Text("REGISTROS DE EJECUCIÓN", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
+                                Text(engineLogs, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
+                                CloudActionButton(label = "Actualizar diagnóstico y logs", modifier = Modifier.fillMaxWidth(), onClick = { refreshPreparedGame(); refreshEngineLogs() })
                             }
                             else -> {
                                 Box(modifier = Modifier.fillMaxWidth().height(286.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
@@ -104,7 +106,7 @@ ui = '''                        when (selectedSection) {
                                 }
                                 Spacer(Modifier.height(18.dp))
                                 Text(gameStateText, color = if (gameReady) Color(0xFF77E6A2) else Color(0xFFFFC17A))
-                                CloudActionButton(label = "▶  JUGAR", enabled = gameReady && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { launchPreparedGame() })
+                                CloudActionButton(label = if (gameRunning) "●  JUEGO EN EJECUCIÓN" else "▶  JUGAR", enabled = gameReady && !isPorting && !gameRunning, modifier = Modifier.fillMaxWidth(), onClick = { launchPreparedGame() })
                                 if (!gameReady) Text("Prepara el juego desde la sección Preparar.", color = Color(0xFFD5E6F5))
                             }
                         }
@@ -152,7 +154,34 @@ if "sparkEngine.startPreparation(" not in src or "launchPreparedGame()" not in s
 insert = src.find("    private fun detectHardwareProfile(): String {")
 if insert < 0:
     fail("Could not find helper insertion point")
-helpers = '''    private fun refreshPreparedGame() {
+helpers = '''    override fun onResume() {
+        super.onResume()
+        if (this::sparkEngine.isInitialized) {
+            val active = sparkEngine.isGameRunning(this)
+            if (gameRunning && !active) gameStateText = "El proceso del juego terminó. Revisa los registros."
+            gameRunning = active
+            refreshEngineLogs()
+        }
+    }
+
+    private fun refreshEngineLogs() {
+        lifecycleScope.launch {
+            engineLogs = withContext(Dispatchers.IO) {
+                val parts = mutableListOf<String>()
+                val app = AppLog.text(120)
+                if (app.isNotBlank()) parts += "--- AppLog ---\\n" + app
+                val pack = gamePackPath.takeIf { it.isNotBlank() }?.let(::File)
+                if (pack != null && pack.isDirectory) {
+                    GameLog.logs(pack).forEach { pair ->
+                        parts += "--- " + pair.first + " ---\\n" + pair.second.readLines().takeLast(120).joinToString("\\n")
+                    }
+                }
+                parts.joinToString("\\n\\n").ifBlank { "Todavía no hay registros de ejecución del juego." }
+            }
+        }
+    }
+
+    private fun refreshPreparedGame() {
         libraryState.rescan()
         lifecycleScope.launch {
             val pack = withTimeoutOrNull(12_000L) {
@@ -160,7 +189,9 @@ helpers = '''    private fun refreshPreparedGame() {
             }
             gameReady = pack != null
             gamePackPath = pack?.absolutePath.orEmpty()
-            gameStateText = if (pack != null) "Sparking! ZERO está preparado. Puedes jugar."
+            gameRunning = sparkEngine.isGameRunning(this@SparkLauncherActivity)
+            gameStateText = if (gameRunning) "Sparking! ZERO está ejecutándose."
+                else if (pack != null) "Sparking! ZERO está preparado. Puedes jugar."
                 else "No se encontró un paquete preparado de Sparking! ZERO."
         }
     }
@@ -173,7 +204,14 @@ helpers = '''    private fun refreshPreparedGame() {
                 } ?: error("La biblioteca no contiene un paquete preparado de Sparking! ZERO.")
                 gamePackPath = pack.absolutePath
                 sparkEngine.launchGame(this@SparkLauncherActivity)
-                gameStateText = "Iniciando el juego mediante GameActivity de nx2arm…"
+                gameStateText = "Solicitando el inicio a nx2arm…"
+                gameRunning = withTimeoutOrNull(20_000L) {
+                    while (!sparkEngine.isGameRunning(this@SparkLauncherActivity)) delay(250)
+                    true
+                } ?: false
+                gameStateText = if (gameRunning) "Proceso de juego activo. La carga del motor continúa en GameActivity."
+                    else "No se confirmó el proceso de juego. Revisa los registros de Diagnóstico."
+                refreshEngineLogs()
             } catch (error: Exception) {
                 gameReady = false
                 gameStateText = "No se pudo iniciar: " + (error.message ?: error.javaClass.simpleName)
