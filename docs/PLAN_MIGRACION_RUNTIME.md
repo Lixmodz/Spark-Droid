@@ -80,3 +80,14 @@ Spark-Droid, en cambio, conserva el host ligero Kotlin/Views y un manifiesto/flu
 6. Solo después conectar el porter y probar una ejecución real.
 
 El paso 1 es bloqueante: no se debe producir una APK híbrida mezclando versiones de plugins incompatibles ni declarar el runtime integrado hasta completar y probar esa migración.
+
+
+## Nueva validación automatizada del host upstream
+
+El workflow ahora separa tres responsabilidades:
+
+- `verify-upstream`: comprueba el pin exacto y la presencia/sintaxis de los componentes fuente.
+- `upstream-host-smoke`: ejecuta el Gradle Wrapper propio de nx2arm con `-PnoPayload` para comprobar que su host Android compila sin descargar/embutir el payload de cientos de MB. El APK resultante es solo un artefacto de diagnóstico upstream (`com.nx.arm`), no es Spark-Droid y no se debe instalar como la versión del Launcher.
+- `build`: sigue compilando la APK del Launcher Spark-Droid por separado.
+
+Esta prueba reduce el riesgo de comenzar la migración desde un host upstream que ni siquiera compila, pero no integra sus fuentes en la APK de Spark-Droid. Si el smoke build falla, primero se corrige o documenta el bloqueo upstream; si pasa, el siguiente cambio debe ser la migración de manifiesto, dependencias y servicios al módulo final, no enlazar dos APKs.
