@@ -2,7 +2,7 @@
 
 Launcher Android dedicado a **DRAGON BALL: Sparking! ZERO** (Nintendo Switch), basado en el enfoque ARM64 nativo de nx2Arm/nx2android.
 
-> **Estado: FUNDACIÓN DEL PROYECTO — todavía no hay APK funcional ni motor integrado.**
+> **Estado: base del launcher y host upstream compilados en CI; el runtime completo todavía no está integrado y el juego no está validado.**
 
 ## Objetivo
 
@@ -47,14 +47,23 @@ nx2Arm documenta que una carpeta de juego o un dump combinado NSP/XCI puede cont
 
 El candidato técnico es nx2Arm, basado en nx2android. Antes de integrar o modificar su código se debe conservar su licencia y avisos, revisar dependencias y separar claramente el código original de Spark-Droid. No se copiará contenido de juegos.
 
-## Estado actual
+## Estado actual verificado
 
-- [x] Repositorio creado.
-- [x] Perfil objetivo y Title ID documentados.
-- [x] Requisitos de diagnóstico inicial registrados.
-- [ ] Auditoría completa del pipeline y sus formatos de entrada.
-- [ ] Integración del motor Android ARM64.
-- [ ] Interfaz del launcher.
-- [ ] Detección y validación de base, update y DLC.
-- [ ] APK compilable.
-- [ ] Prueba real en dispositivo.
+- [x] Repositorio y submódulo nx2arm fijados a una revisión reproducible.
+- [x] Launcher vertical Spark-Droid con identidad `com.lixmodz.sparkdroid`.
+- [x] Selectores SAF para base, update, DLC y carpeta.
+- [x] Staging local con jerarquía de carpetas, límites y limpieza ante error.
+- [x] Diagnóstico estático que no se presenta como comprobación real del guest.
+- [x] Auditoría automatizada de interfaces críticas del host upstream.
+- [x] CI: `verify-upstream` correcto.
+- [x] CI: APK de la base Spark-Droid compilada.
+- [x] CI: host Android upstream compilado con `-PnoPayload` (solo smoke test, no runtime).
+- [x] Referencia de los datos recuperados del ZIP documentada en [docs/REFERENCIA_ZIP_SPARKING_ZERO.md](docs/REFERENCIA_ZIP_SPARKING_ZERO.md).
+- [ ] Migrar el host upstream completo al único paquete Spark-Droid.
+- [ ] Integrar EnvironmentSetup, GuestProcessLauncher, servicios, inspector y runner.
+- [ ] Empaquetar rootfs, toolchain, Python, .NET, loader Vulkan y bibliotecas ARM64 en el pipeline final.
+- [ ] Conectar la inspección real de base, update y DLC.
+- [ ] Portar y validar el perfil Android de Sparking! ZERO.
+- [ ] Prueba real en el POCO F7 Ultra, con evidencia de llegada al menú principal.
+
+La ejecución CI `49350341898` terminó correctamente el 14-12-2026. El artefacto `Spark-Droid-debug` es la base del launcher; `nx2arm-upstream-host-smoke-only` es una APK upstream separada, sin payload, usada únicamente para comprobar que el host original compila. Ninguno de esos artefactos demuestra que Sparking! ZERO arranque en Android.
