@@ -80,7 +80,7 @@ env_build_source = ENV_BUILD_SOURCE.read_text(encoding="utf-8")
 # Make Runtime installation a bounded, observable state transition. The upstream UI used
 # a background thread but could leave running=true if a process check stalled or failed
 # outside the normal Exception path; Spark-Droid must always publish a terminal state.
-start_pattern = r'    fun start\\(reason: String\\) \\{[\\s\\S]*?\\n    \\}\\n\\n    /\\*\\* The build is called again after a failure \\*/'
+start_pattern = r'    fun start\(reason: String\) \{[\s\S]*?\n    \}\n\n    /\*\* The build is called again after a failure \*/'
 start_replacement = """    @Synchronized
     fun start(reason: String) {
         if (running) return
