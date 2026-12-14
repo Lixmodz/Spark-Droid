@@ -244,6 +244,11 @@ class SparkLauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val folderPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         selectedFolder = folderPrefs.getString(TREE_URI, null)?.let(Uri::parse)
+        keysStatus = if (prefs.keys.isNotBlank() && File(prefs.keys).isFile) {
+            "prod.keys ya está guardado y configurado."
+        } else {
+            "No se ha importado prod.keys."
+        }
         // First install and updates: explicitly build when the environment is absent.
         if (!environmentSetup.ready) {
             envBuild.start("instalación inicial automática de Spark-Droid")
