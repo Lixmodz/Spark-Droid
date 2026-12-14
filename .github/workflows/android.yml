@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, android-launcher-foundation]
+    branches: [main, android-launcher-foundation, feature/sparking-zero-launcher-theme]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -123,7 +123,7 @@ jobs:
           if-no-files-found: error
 
   full-payload:
-    if: github.event_name == 'workflow_dispatch' && inputs.full_payload
+    if: (github.event_name == 'workflow_dispatch' && inputs.full_payload) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/sparking-zero-launcher-theme')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
