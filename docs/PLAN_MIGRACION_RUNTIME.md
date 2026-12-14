@@ -103,3 +103,40 @@ El workflow ahora separa tres responsabilidades:
 - `build`: sigue compilando la APK del Launcher Spark-Droid por separado.
 
 Esta prueba reduce el riesgo de comenzar la migración desde un host upstream que ni siquiera compila, pero no integra sus fuentes en la APK de Spark-Droid. Si el smoke build falla, primero se corrige o documenta el bloqueo upstream; si pasa, el siguiente cambio debe ser la migración de manifiesto, dependencias y servicios al módulo final, no enlazar dos APKs.
+
+
+## Auditoría de integración de la revisión upstream fijada
+
+Auditoría de árbol realizada sobre `zFitness/nx2arm@ac679f3aa1a3d6b41d590e409c692a04e8734bf` (conteos de archivos del árbol Git, no estimaciones):
+
+| Área | Archivos |
+|---|---:|
+| Kotlin Android en `android/app/src/main` | 250 |
+| Java Android | 1 |
+| Recursos Android | 9 |
+| Assets Android | 22 |
+| Módulos Python bajo `porter/` | 29 |
+| Fuentes/headers C Android bajo `nxnative/dm/android` | 79 |
+| Fuentes/headers nativos C/C++/ASM en `nxnative/` | 507 |
+
+### Bloqueos de compatibilidad confirmados
+
+| Elemento | Spark-Droid actual | nx2arm fijado | Consecuencia |
+|---|---|---|---|
+| Android Gradle Plugin | 8.7.3 | 9.4.1 | Hay que actualizar plugin y validar el wrapper antes de migrar fuentes. |
+| Gradle Wrapper | 8.9 | 9.8.0 | No se puede usar el wrapper actual con el plugin upstream. |
+| Kotlin | 2.0.21 | Compose plugin 2.4.20 | Requiere alinear plugin y compilador Compose. |
+| KSP / Hilt | No configurados | KSP 2.3.6 / Hilt 2.60.1 | Deben añadirse junto con módulos y bindings; copiar servicios aislados no compila. |
+| compileSdk | 35 | 37 | Debe instalarse SDK 37. |
+| minSdk / targetSdk | 26 / 35 | 28 / 28 | La migración debe revisar el mínimo y conservar target 28 mientras se valida W^X del guest. |
+| UI/orientación | Views, vertical | Compose, sensorLandscape | La Activity principal upstream no se puede conservar tal cual; hay que trasladar su lógica a la navegación vertical. |
+| Application | Activity simple | `NxApp` + Hilt | Requiere migrar `Application`, inyección y módulos. |
+| ABI | Sin runtime nativo empaquetado | arm64-v8a + loader Vulkan | Faltan NDK, bibliotecas JNI y empaquetado legacy de JNI. |
+
+### Hallazgo sobre el inspector
+
+El inspector no es un ejecutable Kotlin independiente. `PortInspector`/ `PortRunner` dependen del entorno invitado, `EnvironmentSetup`, `GuestProcessLauncher`, rutas privadas y los módulos Python del porter. El modo Android se implementa en `porter/phone_cli.py` y `porter/phone_port.py`; este último importa el pipeline, perfiles, parser NSP/XCI, toolchain y utilidades compartidas. Por tanto, la siguiente integración útil debe ser una unidad vertical completa (entorno + invocación Python + salida JSON), no copiar únicamente una clase de inspector.
+
+### Decisión para el siguiente cambio
+
+No se modifica todavía la versión de Gradle ni el manifiesto del Launcher: un salto directo a AGP 9.4.1/Gradle 9.8.0, target 28 y Hilt cambia la base de compilación y el comportamiento de instalación al mismo tiempo. Primero se prepara un módulo de host aislado con sus plugins y wrapper compatibles, o se migra el host en un cambio único con una CI de aceptación. No se mezcla a medias el host Compose con el Launcher Views ni se crea un segundo applicationId. El botón de ejecución sigue bloqueado hasta que esa unidad compile, despliegue entorno e inspeccione un dump local de prueba.
