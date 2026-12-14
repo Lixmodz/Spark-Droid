@@ -90,7 +90,7 @@ if patch_wait_count != 1:
     raise SystemExit("[spark-overlay] ERROR: could not add the interpreter-patching timeout")
 
 env_source, globalization_count = re.subn(
-    r'    private fun fixGlobalization\(\) \{[\\s\\S]*?\n    \}\n\n    /\*\*',
+    r'    private fun fixGlobalization\(\) \{[\s\S]*?\n    \}\n\n    /\*\*',
     """    private fun fixGlobalization() {
         val script = File(tool, "tools/fix_globalization.py")
         val sdk = File(tool, "toolchain/dotnet")
