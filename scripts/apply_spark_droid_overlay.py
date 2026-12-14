@@ -77,14 +77,60 @@ ENV_SOURCE.write_text(env_source, encoding="utf-8")
 if not ENV_BUILD_SOURCE.is_file():
     raise SystemExit("[spark-overlay] ERROR: nx2arm environment build state is missing")
 env_build_source = ENV_BUILD_SOURCE.read_text(encoding="utf-8")
-env_build_source, verify_count = re.subn(
-    r'env\.rebuild \{ p -> post \{ progress = p \} \}',
-    'env.rebuild { p -> post { progress = p } }\\n                check(env.ready) { "El Runtime terminó de extraerse, pero faltan componentes esenciales (Python, porter o Clang). Revisa el payload completo de la APK." }',
+# Make Runtime installation a bounded, observable state transition. The upstream UI used
+# a background thread but could leave running=true if a process check stalled or failed
+# outside the normal Exception path; Spark-Droid must always publish a terminal state.
+start_pattern = r'    fun start\\(reason: String\\) \\{[\\s\\S]*?\\n    \\}\\n\\n    /\\*\\* The build is called again after a failure \\*/'
+start_replacement = """    @Synchronized
+    fun start(reason: String) {
+        if (running) return
+        running = true
+        progress = 0
+        error = ""
+        envCheck.preparing = true
+        Log.i(TAG, "the environment's build starts ($reason)")
+        thread(name = "env-build") {
+            var failure: Throwable? = null
+            try {
+                env.rebuild { p ->
+                    // 100% is reserved for the successful post-extraction validation below.
+                    post { progress = p.coerceIn(0, 99) }
+                }
+                if (!env.ready) {
+                    throw IllegalStateException("La extracción terminó, pero faltan componentes esenciales del Runtime.")
+                }
+                if (env.lastCheck.isBlank()) {
+                    throw IllegalStateException("El Runtime no confirmó la prueba de Python y sus bibliotecas.")
+                }
+            } catch (t: Throwable) {
+                failure = t
+                Log.e(TAG, "the environment could not be built: ${t.message}", t)
+            } finally {
+                post {
+                    running = false
+                    if (failure == null) {
+                        progress = 100
+                        error = ""
+                    } else {
+                        progress = 0
+                        error = failure?.message ?: failure?.javaClass?.simpleName ?: "Error desconocido al instalar el Runtime."
+                    }
+                    envCheck.preparing = false
+                    envCheck.refresh()
+                }
+            }
+        }
+    }
+
+    /** The build is called again after a failure */"""
+env_build_source, start_count = re.subn(
+    start_pattern,
+    start_replacement,
     env_build_source,
     count=1,
 )
-if verify_count != 1:
-    raise SystemExit("[spark-overlay] ERROR: could not add the post-install Runtime verification")
+if start_count != 1:
+    throw new Error("Could not install the bounded Runtime state machine; pattern mismatch");
 ENV_BUILD_SOURCE.write_text(env_build_source, encoding="utf-8")
 
 def fail(message: str) -> None:
