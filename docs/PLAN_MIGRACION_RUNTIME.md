@@ -140,3 +140,10 @@ El inspector no es un ejecutable Kotlin independiente. `PortInspector`/ `PortRun
 ### Decisión para el siguiente cambio
 
 No se modifica todavía la versión de Gradle ni el manifiesto del Launcher: un salto directo a AGP 9.4.1/Gradle 9.8.0, target 28 y Hilt cambia la base de compilación y el comportamiento de instalación al mismo tiempo. Primero se prepara un módulo de host aislado con sus plugins y wrapper compatibles, o se migra el host en un cambio único con una CI de aceptación. No se mezcla a medias el host Compose con el Launcher Views ni se crea un segundo applicationId. El botón de ejecución sigue bloqueado hasta que esa unidad compile, despliegue entorno e inspeccione un dump local de prueba.
+
+
+## Diagnóstico estático añadido al Launcher
+
+Se añadió una acción de diagnóstico que comprueba cuatro prerrequisitos observables desde la APK final: ABI `arm64-v8a`, directorio privado `files/rootfs`, directorio `files/tool` y presencia de `libadrenotools.so` en el directorio nativo de la aplicación. El resultado se escribe en el registro de Spark-Droid.
+
+Estas comprobaciones solo indican si existen los elementos esperados. No inspeccionan su integridad, no ejecutan procesos Linux y no sustituyen `EnvironmentSetup.ready`. El diagnóstico se mantiene deliberadamente separado del botón Jugar, que sigue bloqueado hasta integrar el host real.
