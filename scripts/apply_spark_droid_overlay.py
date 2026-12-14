@@ -28,7 +28,7 @@ env_source, stamp_count = re.subn(
     count=1,
 )
 if stamp_count != 1:
-    fail("could not add the missing-runtime-payload diagnostic")
+    raise SystemExit("[spark-overlay] ERROR: could not add the missing-runtime-payload diagnostic")
 ENV_SOURCE.write_text(env_source, encoding="utf-8")
 
 if "import java.util.concurrent.TimeUnit" not in env_source:
