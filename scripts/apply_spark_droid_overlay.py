@@ -6,6 +6,7 @@ landscape game Activity intact. It changes only the app label/launcher entry poi
 adds a portrait front page that hands off to the existing host library.
 """
 from pathlib import Path
+import base64
 import re
 import sys
 
@@ -15,6 +16,13 @@ MANIFEST = HOST / "AndroidManifest.xml"
 STRINGS = HOST / "res" / "values" / "strings.xml"
 BUILD = ROOT / "third_party" / "nx2arm" / "android" / "app" / "build.gradle.kts"
 SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
+PORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "PortService.kt"
+EXPORT_SERVICE = HOST / "java" / "com" / "nx" / "android" / "ExportService.kt"
+ASSET_PARTS = [
+    ROOT / "assets" / "spark-droid-hero.part1.b64",
+    ROOT / "assets" / "spark-droid-hero.part2.b64",
+    ROOT / "assets" / "spark-droid-hero.part3.b64",
+]
 
 def fail(message: str) -> None:
     print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
@@ -61,6 +69,7 @@ if 'android:name=".SparkLauncherActivity"' not in manifest:
         <activity
             android:name=".SparkLauncherActivity"
             android:screenOrientation="portrait"
+            android:launchMode="singleTop"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -95,8 +104,14 @@ import java.util.concurrent.TimeUnit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,11 +128,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.GameInspector
@@ -128,6 +153,9 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import javax.inject.Inject
 
 /** Portrait Spark-Droid screen with SAF staging and the real upstream porter inspector. */
@@ -200,45 +228,63 @@ class SparkLauncherActivity : ComponentActivity() {
                             .verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.Top
                     ) {
-                        Text("SPARK-DROID", color = Color(0xFFFF9A32), style = MaterialTheme.typography.headlineLarge)
-                        Spacer(Modifier.height(4.dp))
-                        Text("DRAGON BALL: Sparking! ZERO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(6.dp))
-                        Text("NINTENDO SWITCH  ·  TITLE ID $TITLE_ID", color = Color(0xFFFFD39A), style = MaterialTheme.typography.labelMedium)
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(286.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.spark_droid_hero),
+                                contentDescription = "Ilustración de combate con energía dorada y azul",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color(0xCC070D18), Color(0xFF070D18))
+                                    )
+                                )
+                            )
+                            Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                                Text("SPARK-DROID", color = Color(0xFFFFB13B), style = MaterialTheme.typography.headlineLarge)
+                                Text("DRAGON BALL: Sparking! ZERO", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text("NINTENDO SWITCH  ·  TITLE ID $TITLE_ID", color = Color(0xFFFFD39A), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         Spacer(Modifier.height(22.dp))
                         Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { folderPicker.launch(selectedFolder) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (selectedFolder == null) "Seleccionar carpeta del juego" else "Cambiar carpeta")
-                        }
+                        CloudActionButton(
+                            label = if (selectedFolder == null) "Seleccionar carpeta del juego" else "Cambiar carpeta",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { folderPicker.launch(selectedFolder) }
+                        )
                         Spacer(Modifier.height(8.dp))
                         Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
                         Spacer(Modifier.height(18.dp))
                         Text("PERFIL DEL JUEGO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
-                        Button(
-                            onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        CloudActionButton(
+                            label = "Importar ZIP de perfiles nx2arm",
                             enabled = environmentSetup.ready,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Importar ZIP de perfiles nx2arm") }
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) }
+                        )
                         Spacer(Modifier.height(6.dp))
                         Text(profileStatus)
                         Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = { inspectSelectedFolder() },
+                        CloudActionButton(
+                            label = "Preparar e inspeccionar archivos",
                             enabled = selectedFolder != null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Preparar e inspeccionar archivos") }
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { inspectSelectedFolder() }
+                        )
                         Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { prepareGameWithNx2arm() },
+                        CloudActionButton(
+                            label = if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm",
                             enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm")
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { prepareGameWithNx2arm() }
+                        )
                         Spacer(Modifier.height(18.dp))
                         Text("ESTADO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Text(status)
@@ -246,12 +292,13 @@ class SparkLauncherActivity : ComponentActivity() {
                         Text("RESULTADO DEL INSPECTOR", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
                         Text(report)
                         Spacer(Modifier.height(20.dp))
-                        Button(
+                        CloudActionButton(
+                            label = "Abrir configuración del motor nx2arm",
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 startActivity(Intent(this@SparkLauncherActivity, MainActivity::class.java))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Abrir configuración del motor nx2arm") }
+                            }
+                        )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "El inspector usa el porter real de nx2arm. La validación del Title ID no " +
@@ -431,7 +478,99 @@ class SparkLauncherActivity : ComponentActivity() {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+private fun CloudActionButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val burst = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier = modifier.height(62.dp).clickable(enabled = enabled) {
+            scope.launch {
+                burst.snapTo(0f)
+                burst.animateTo(1f, animationSpec = tween(520))
+            }
+            onClick()
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cloud = Color(0xFF172D4B).copy(alpha = if (enabled) 1f else 0.48f)
+            val w = size.width
+            val h = size.height
+            val corner = CornerRadius(22.dp.toPx(), 22.dp.toPx())
+            drawRoundRect(cloud, Offset(w * 0.07f, h * 0.34f), Size(w * 0.86f, h * 0.56f), corner)
+            drawCircle(cloud, h * 0.28f, Offset(w * 0.28f, h * 0.38f))
+            drawCircle(cloud, h * 0.36f, Offset(w * 0.50f, h * 0.29f))
+            drawCircle(cloud, h * 0.28f, Offset(w * 0.72f, h * 0.38f))
+            drawRoundRect(
+                Color(0xFF56D7FF).copy(alpha = if (enabled) 0.72f else 0.25f),
+                Offset(w * 0.07f, h * 0.34f), Size(w * 0.86f, h * 0.56f),
+                corner, style = Stroke(width = 1.4.dp.toPx())
+            )
+            val progress = burst.value
+            if (progress < 1f && enabled) {
+                val cx = w / 2f
+                val cy = h / 2f
+                val inner = 8.dp.toPx() + progress * 15.dp.toPx()
+                repeat(18) { index ->
+                    val angle = 2.0 * PI * index / 18.0
+                    val outer = inner + (18.dp.toPx() * (1f - progress)) * if (index % 2 == 0) 1.0 else 0.68
+                    drawLine(
+                        Color(0xFFFFD21F).copy(alpha = 1f - progress),
+                        Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
+                        Offset(cx + cos(angle).toFloat() * outer, cy + sin(angle).toFloat() * outer),
+                        strokeWidth = (3.dp.toPx() * (1f - progress)).coerceAtLeast(0.5f)
+                    )
+                }
+                drawCircle(Color(0xFFFFE45C).copy(alpha = 0.75f * (1f - progress)),
+                    10.dp.toPx() * (1f - progress), Offset(cx, cy))
+            }
+        }
+        Text(label, color = Color.White.copy(alpha = if (enabled) 1f else 0.55f),
+            fontSize = 15.sp, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 """, encoding="utf-8")
+# Restore the generated portrait artwork into Android resources on every build.
+if not all(part.is_file() for part in ASSET_PARTS):
+    fail("the Spark-Droid hero image payload is incomplete")
+try:
+    hero_bytes = base64.b64decode("".join(part.read_text(encoding="ascii").strip() for part in ASSET_PARTS), validate=True)
+except Exception as error:
+    fail(f"could not decode the Spark-Droid hero image: {error}")
+if not hero_bytes.startswith(b"\\xff\\xd8"):
+    fail("the Spark-Droid hero image is not a valid JPEG payload")
+hero_dir = HOST / "res" / "drawable-nodpi"
+hero_dir.mkdir(parents=True, exist_ok=True)
+(hero_dir / "spark_droid_hero.jpg").write_bytes(hero_bytes)
+
+# Route foreground-service notification taps to the Spark-Droid portrait screen.
+for service_path in (PORT_SERVICE, EXPORT_SERVICE):
+    if not service_path.is_file():
+        fail(f"upstream notification service is missing: {service_path.name}")
+    service = service_path.read_text(encoding="utf-8")
+    service = service.replace(
+        "Intent(this, MainActivity::class.java)",
+        "Intent(this, SparkLauncherActivity::class.java)"
+    )
+    if service_path == PORT_SERVICE:
+        service = service.replace(
+            ".putExtra(MainActivity.EXTRA_TAB, 1)",
+            '.putExtra("spark_notification_tab", 1)'
+        ).replace(
+            ".putExtra(MainActivity.EXTRA_BUILD_ID, port.buildId)",
+            '.putExtra("spark_build_id", port.buildId)'
+        )
+    if "Intent(this, MainActivity::class.java)" in service:
+        fail(f"notification still targets nx2arm MainActivity in {service_path.name}")
+    service_path.write_text(service, encoding="utf-8")
+
 STAGER = HOST / "java" / "com" / "nx" / "android" / "SparkGameStager.kt"
 STAGER.write_text("""package com.nx.android
 
