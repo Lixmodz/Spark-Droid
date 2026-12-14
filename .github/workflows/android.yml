@@ -48,7 +48,8 @@ jobs:
             "$UPSTREAM/packaging/android-apk/build_toolchain.py" \
             "$UPSTREAM/packaging/android-apk/build_nx_extract.py" \
             "$UPSTREAM/packaging/android-apk/build_adrenotools.py" \
-            scripts/verify_runtime_contract.py
+            scripts/verify_runtime_contract.py \
+            scripts/apply_spark_droid_overlay.py
           python3 scripts/verify_runtime_contract.py
           echo "Verified nx2arm source pin: $ACTUAL"
           echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
