@@ -170,14 +170,14 @@ helpers = '''    override fun onResume() {
             engineLogs = withContext(Dispatchers.IO) {
                 val parts = mutableListOf<String>()
                 val app = AppLog.text(120)
-                if (app.isNotBlank()) parts += "--- AppLog ---\\n" + app
+                if (app.isNotBlank()) parts += listOf("--- AppLog ---", app).joinToString(System.lineSeparator())
                 val pack = gamePackPath.takeIf { it.isNotBlank() }?.let(::File)
                 if (pack != null && pack.isDirectory) {
                     GameLog.logs(pack).forEach { pair ->
-                        parts += "--- " + pair.first + " ---\\n" + pair.second.readLines().takeLast(120).joinToString("\\n")
+                        parts += listOf("--- " + pair.first + " ---", pair.second.readLines().takeLast(120).joinToString(System.lineSeparator())).joinToString(System.lineSeparator())
                     }
                 }
-                parts.joinToString("\\n\\n").ifBlank { "Todavía no hay registros de ejecución del juego." }
+                parts.joinToString(System.lineSeparator().repeat(2)).ifBlank { "Todavía no hay registros de ejecución del juego." }
             }
         }
     }
