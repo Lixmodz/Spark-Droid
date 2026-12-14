@@ -1,5 +1,7 @@
 # Plan de migración del runtime nx2arm a Spark-Droid
 
+> **Decisión vigente:** la estrategia de integración anterior de este documento queda reemplazada por [DECISION_HOST_UPSTREAM.md](DECISION_HOST_UPSTREAM.md). La base del APK final será el host Android upstream nx2arm; la interfaz vertical y el flujo SAF de Spark-Droid se migrarán a ese host. No se integrarán las dos aplicaciones como módulos instalables separados.
+
 ## Objetivo
 
 Conservar el Launcher vertical de Spark-Droid y convertirlo en la interfaz principal del runtime nx2arm. El resultado buscado es una sola APK instalable, no un botón que abra otra aplicación ni una compilación que solo contenga el código fuente.
