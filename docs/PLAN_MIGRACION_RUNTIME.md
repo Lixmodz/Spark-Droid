@@ -82,6 +82,18 @@ Spark-Droid, en cambio, conserva el host ligero Kotlin/Views y un manifiesto/flu
 El paso 1 es bloqueante: no se debe producir una APK híbrida mezclando versiones de plugins incompatibles ni declarar el runtime integrado hasta completar y probar esa migración.
 
 
+## Staging de carpetas SAF en Spark-Droid
+
+La pantalla del Launcher ya puede recorrer una carpeta seleccionada mediante Storage Access Framework y localizar archivos NSP/XCI en subcarpetas. El recorrido:
+- usa los URI concedidos por Android, sin convertirlos en rutas absolutas;
+- limita la búsqueda a 500 archivos y 16 niveles de profundidad;
+- evita volver a recorrer el mismo identificador de documento;
+- combina los resultados con base/update/DLC elegidos individualmente y evita duplicar URI;
+- muestra el número de archivos y el tamaño estimado antes de crear la copia privada;
+- elimina la copia parcial si ocurre un error durante la transferencia.
+
+Esto es únicamente staging de archivos. No extrae contenido, no combina paquetes, no valida Title ID ni versión y no ejecuta el porter. La estructura de subcarpetas se aplana durante la copia, por lo que el inspector debe recibir una carpeta de paquetes NSP/XCI y no se debe interpretar este paso como un port completo.
+
 ## Nueva validación automatizada del host upstream
 
 El workflow ahora separa tres responsabilidades:
