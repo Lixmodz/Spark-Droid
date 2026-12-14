@@ -13,14 +13,28 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "third_party" / "nx2arm" / "android" / "app" / "src" / "main"
 MANIFEST = HOST / "AndroidManifest.xml"
 STRINGS = HOST / "res" / "values" / "strings.xml"
+BUILD = ROOT / "third_party" / "nx2arm" / "android" / "app" / "build.gradle.kts"
 SOURCE = HOST / "java" / "com" / "nx" / "android" / "SparkLauncherActivity.kt"
 
 def fail(message: str) -> None:
     print(f"[spark-overlay] ERROR: {message}", file=sys.stderr)
     raise SystemExit(1)
 
-if not MANIFEST.is_file() or not STRINGS.is_file():
+if not MANIFEST.is_file() or not STRINGS.is_file() or not BUILD.is_file():
     fail("nx2arm host files are missing; initialize the pinned submodule first")
+
+# Keep the single installed package identity requested for Spark-Droid. The Kotlin namespace
+# remains com.nx.android because upstream source packages and generated R references use it.
+build_gradle = BUILD.read_text(encoding="utf-8")
+app_id_pattern = r'applicationId\\s*=\\s*"com\\.nx\\.arm"'
+if not re.search(app_id_pattern, build_gradle):
+    if 'applicationId = "com.lixmodz.sparkdroid"' not in build_gradle:
+        fail("upstream applicationId changed; review package migration before building")
+else:
+    build_gradle, count = re.subn(app_id_pattern, 'applicationId = "com.lixmodz.sparkdroid"', build_gradle, count=1)
+    if count != 1:
+        fail("could not safely change the Android applicationId")
+    BUILD.write_text(build_gradle, encoding="utf-8")
 
 manifest = MANIFEST.read_text(encoding="utf-8")
 strings = STRINGS.read_text(encoding="utf-8")
@@ -104,7 +118,7 @@ class SparkLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            var selectedFolder by remember { mutableStateOf<Uri?>(null) }
+            val folderPrefs = getSharedPreferences("spark_launcher", MODE_PRIVATE)\n            var selectedFolder by remember { mutableStateOf(folderPrefs.getString("game_tree_uri", null)?.let(Uri::parse)) }
             val folderPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
@@ -114,7 +128,7 @@ class SparkLauncherActivity : ComponentActivity() {
                     runCatching {
                         contentResolver.takePersistableUriPermission(uri, flags)
                     }
-                    selectedFolder = uri
+                    selectedFolder = uri\n                    folderPrefs.edit().putString("game_tree_uri", uri.toString()).apply()
                 }
             }
 
