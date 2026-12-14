@@ -58,8 +58,8 @@ env_source, check_count = re.subn(
         reader.join(1500)
         val message = output.toString().trim()
         if (p.exitValue() != 0 || !message.contains("guest ok")) {
-            Log.e(TAG, "the guest does not run (exit \${p.exitValue()}): \${message.take(400)}")
-            throw IOException("El Runtime no superó la verificación (código \${p.exitValue()}): \${message.take(400)}")
+            Log.e(TAG, "the guest does not run (exit ${p.exitValue()}): ${message.take(400)}")
+            throw IOException("El Runtime no superó la verificación (código ${p.exitValue()}): ${message.take(400)}")
         }
         lastCheck = message
         Log.i(TAG, "check: $message")
