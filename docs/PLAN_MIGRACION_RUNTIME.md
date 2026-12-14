@@ -92,7 +92,7 @@ La pantalla del Launcher ya puede recorrer una carpeta seleccionada mediante Sto
 - muestra el número de archivos y el tamaño estimado antes de crear la copia privada;
 - elimina la copia parcial si ocurre un error durante la transferencia.
 
-Esto es únicamente staging de archivos. No extrae contenido, no combina paquetes, no valida Title ID ni versión y no ejecuta el porter. La copia conserva la ruta relativa de las subcarpetas seleccionadas (sanitizando cada segmento y evitando rutas fuera del destino), para no mezclar paquetes que tengan el mismo nombre en carpetas distintas. Los archivos elegidos individualmente quedan en la raíz de staging. Esto prepara mejor la entrada para el inspector, pero no se debe interpretar como un port completo.
+Esto es únicamente staging de archivos. No extrae contenido, no combina paquetes, no valida Title ID ni versión y no ejecuta el porter. La carpeta privada resultante es la entrada prevista para `python -m porter.phone_cli inspect <carpeta> --json` una vez integrado el guest. La respuesta upstream incluye Title ID, base, actualizaciones, DLC, perfil, versiones detectadas, compatibilidad y motivo; la inspección no extrae ni convierte los paquetes. Esta llamada todavía no está conectada porque Spark-Droid aún no integra `EnvironmentSetup` ni `GuestProcessLauncher`. La copia conserva la ruta relativa de las subcarpetas seleccionadas (sanitizando cada segmento y evitando rutas fuera del destino), para no mezclar paquetes que tengan el mismo nombre en carpetas distintas. Los archivos elegidos individualmente quedan en la raíz de staging. Esto prepara mejor la entrada para el inspector, pero no se debe interpretar como un port completo.
 
 ## Nueva validación automatizada del host upstream
 
