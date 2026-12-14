@@ -513,7 +513,7 @@ private fun CloudActionButton(
                 val inner = 8.dp.toPx() + progress * 15.dp.toPx()
                 repeat(18) { index ->
                     val angle = 2.0 * PI * index / 18.0
-                    val outer = inner + (18.dp.toPx() * (1f - progress)) * if (index % 2 == 0) 1.0 else 0.68
+                    val outer = inner + (18.dp.toPx() * (1f - progress)) * if (index % 2 == 0) 1f else 0.68f
                     drawLine(
                         Color(0xFFFFD21F).copy(alpha = 1f - progress),
                         Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
