@@ -83,3 +83,16 @@ Los datos recuperados del ZIP anterior están documentados en [REFERENCIA_ZIP_SP
 6. Solo después de una inspección satisfactoria, habilitar el intento de port; el perfil de Sparking! ZERO sigue siendo experimental/no validado.
 
 No se incluyen juegos, actualizaciones, DLC, firmware ni claves. La compilación del launcher no equivale a una prueba del motor ni del juego.
+
+
+## Última verificación CI
+
+El commit `2b3674fa35d68d87e0c46795e6766eb1accd3f49` pasó la ejecución `49351304634` el 14-12-2026:
+
+- `verify-upstream`: correcto.
+- `build`: correcto; compila el APK del launcher Spark-Droid.
+- `upstream-host-smoke`: correcto; compila el host original nx2arm con `-PnoPayload`.
+
+Una segunda ejecución del mismo commit (`49351320056`) falló únicamente en la resolución del plugin Kotlin Compose durante el smoke test upstream; los trabajos de verificación de fuentes y build del launcher pasaron. La existencia de una ejecución completa correcta confirma que el host upstream puede compilarse en CI, pero no elimina la necesidad de resolver y probar el empaquetado del payload.
+
+Los artefactos de ambas compilaciones no deben confundirse: el host smoke es una APK independiente y sin payload; no se puede instalar como si fuera Spark-Droid ni demuestra que el runtime invitado esté listo.
