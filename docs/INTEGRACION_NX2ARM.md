@@ -1,51 +1,77 @@
 # Estado de integración de nx2arm
 
+## Fuente upstream fijada
+
+El repositorio incorpora `zFitness/nx2arm` como submódulo Git en `third_party/nx2arm`, fijado al commit:
+
+`ac679f3aa1a3d6b41d590e409c692a04e8734bf5` (rama upstream `arm-quick`).
+
+Para clonar el código upstream junto con Spark-Droid:
+
+```bash
+git clone --recurse-submodules https://github.com/Lixmodz/Spark-Droid.git
+```
+
+Si ya se clonó sin submódulos:
+
+```bash
+git submodule update --init --recursive
+```
+
+El submódulo fija una revisión reproducible del código fuente y conserva su historial/licencia; **no significa que nx2arm ya esté enlazado al APK Spark-Droid**.
+
 ## Hallazgos verificados
 
-- El upstream `zFitness/nx2arm`, rama `arm-quick`, incluye un flujo Android basado en `porter.phone_cli`.
+- El upstream incluye un flujo Android basado en `porter.phone_cli`.
 - El inspector real se ejecuta como `python -m porter.phone_cli inspect <archivo-o-carpeta> --json`.
-- El flujo admite un archivo NSP/XCI o una carpeta con los archivos del juego. El escáner busca base, actualizaciones y DLC en esa carpeta.
-- El comando de port es `python -m porter.phone_cli port <archivo-o-carpeta> -k <ruta-de-keys> --app`.
-- El modo Android necesita el entorno Linux invitado, Python 3.13, toolchain ARM64/NDK, clang, .NET runtime, herramientas C# precompiladas, host Vulkan y bibliotecas auxiliares. No es solo una dependencia Gradle.
-- El paquete upstream describe un payload comprimido de alrededor de 178 MB dentro del APK y unos 553 MB desplegados, además de herramientas y bibliotecas nativas.
-- El build completo se prepara mediante `packaging/android-apk/build_apk.sh`; el build Gradle simple no crea ese payload.
+- El escáner acepta un NSP/XCI o una carpeta con archivos de juego; al escanear carpeta busca base, actualizaciones y DLC.
+- El comando de port upstream es `python -m porter.phone_cli port <archivo-o-carpeta> -k <ruta-de-keys> --app`. La app no debe solicitar, distribuir ni subir claves al repositorio.
+- El modo Android necesita un entorno Linux invitado, Python 3.13, toolchain ARM64/NDK, clang, .NET runtime, herramientas C# precompiladas, host Vulkan y bibliotecas auxiliares.
+- El payload upstream se documenta como aproximadamente 178 MB comprimido dentro del APK y 553 MB desplegado.
+- El build completo se prepara con `packaging/android-apk/build_apk.sh`; un build Gradle aislado no crea el payload.
 
-## Estado específico de DRAGON BALL: Sparking! ZERO
+## Incompatibilidad de integración detectada
 
-En `docs/PORT_CHECKLIST.md` de upstream, el registro:
+El módulo upstream no se puede añadir directamente como `implementation(project(...))` al módulo actual:
+
+- upstream es una aplicación Android completa (`com.nx.arm`, namespace `com.nx.android`), no una librería Android.
+- usa Android Gradle Plugin 9.4.1, Kotlin Compose 2.4.20, KSP y Hilt; Spark-Droid usa una configuración Gradle/AGP distinta.
+- el manifiesto, servicios, clases de aplicación, recursos y dependencias upstream forman parte de su propio ciclo de vida.
+- el pipeline de payload compila herramientas nativas y C# fuera de Gradle; no basta con copiar las clases Kotlin.
+- upstream declara minSdk 28 y targetSdk 28 deliberadamente por la ejecución de binarios Linux dentro del directorio privado de la app. Spark-Droid debe revisar esa decisión antes de intentar ejecutar el guest.
+
+Por eso se fija el código upstream como submódulo antes de empezar una migración controlada. No se ha mezclado el manifiesto ni se ha reemplazado la interfaz vertical de Spark-Droid.
+
+## Estado de DRAGON BALL: Sparking! ZERO
+
+En `docs/PORT_CHECKLIST.md` del upstream fijado aparece:
 
 `DRAGON BALL: Sparking! ZERO · 010035F022078000 · 2.0.76 · 60 fps`
 
-aparece sin marcar (`[ ]`). El propio documento explica que una fila sin marcar tiene perfil, pero no tiene el archivo de configuración Android `android.tsv`. Por tanto:
+sin marcar (`[ ]`). Eso significa que existe una referencia/perfil, pero no una configuración Android `android.tsv` validada.
 
-- Hay un perfil de juego reconocido por el porter.
-- No hay una portabilidad Android confirmada para este juego en esa rama.
-- El dato de 60 fps es una referencia del perfil, no una prueba de rendimiento.
-- Solo se podría intentar un port experimental si el pipeline y el entorno estuvieran integrados; no debe anunciarse como compatible.
+- El perfil no demuestra que el juego arranque.
+- 60 fps es un dato del perfil, no un benchmark.
+- La compatibilidad Android no está confirmada.
+- No se debe habilitar «Jugar» hasta integrar el runtime y verificar el resultado real.
 
-## Decisiones de integración
+## Estado de Spark-Droid
 
-1. Mantener bloqueado el botón de ejecución mientras no exista un entorno real y verificable.
-2. No mostrar como validado el Title ID o la versión solo por el nombre del archivo.
-3. No incorporar dumps, actualizaciones, DLC ni archivos de claves al repositorio.
-4. No copiar el código upstream sin conservar su licencia GPL-3.0 y los avisos correspondientes.
-5. Antes de activar el inspector, integrar el payload oficial compatible y las clases Android de entorno/proceso; después conectar el SAF a una copia local legible por el proceso invitado.
-6. La prueba de aceptación será el resultado JSON del inspector y, más adelante, una ejecución real con logs. Compilar la APK no demuestra compatibilidad del juego.
+- Launcher Android vertical independiente.
+- Selectores SAF para base NSP/XCI, update, DLC y carpeta.
+- Permisos URI persistentes.
+- Preparación local optativa de archivos seleccionados, con comprobación de espacio, progreso y limpieza en caso de error.
+- El staging actual copia archivos seleccionados individualmente; no recorre todavía el contenido de una carpeta SAF.
+- Los nombres y extensiones se conservan para facilitar la inspección upstream.
+- El inspector real todavía no está conectado. No se muestra un resultado ficticio.
 
-## Bloqueo actual
+## Ruta de integración pendiente
 
-Spark-Droid todavía es una interfaz Android independiente. No contiene el payload, el intérprete invitado, el porter Python, el host nativo ni el servicio de entorno de nx2arm. La integración completa no se puede resolver añadiendo únicamente una llamada Kotlin a `porter.phone_cli`.
+1. Migrar las clases upstream necesarias de entorno, guest launcher, inspector, runner, almacenamiento y servicio, adaptando los paquetes y el ciclo de vida a Spark-Droid.
+2. Incorporar el pipeline oficial de construcción del payload, toolchain, .NET y bibliotecas nativas en CI; validar hashes y procedencia de los artefactos.
+3. Mantener las licencias GPL-3.0 y todos los avisos de componentes redistribuidos.
+4. Adaptar el target SDK y la política de ejecución con pruebas reales; no elevarlo a ciegas, porque Android aplica restricciones W^X a binarios en el almacenamiento privado.
+5. Conectar el directorio preparado al inspector real y mostrar su JSON, errores y logs.
+6. Solo después de una inspección satisfactoria, habilitar el intento de port; el perfil de Sparking! ZERO sigue siendo experimental/no validado.
 
-
-## Avance de preparación local (commit de la rama)
-
-- `GameFileStager.kt` copia explícitamente los NSP/XCI elegidos a una carpeta privada de la app.
-- Conserva los nombres y extensiones de los dumps para que el escáner upstream pueda reconocerlos; si hay nombres repetidos, añade un sufijo antes de la extensión.
-- La copia es opt-in, avisa del espacio adicional, comprueba el espacio disponible y muestra progreso.
-- El resultado es una carpeta con los archivos seleccionados. Esa carpeta es la entrada prevista para `porter.phone_cli inspect <carpeta> --json` y después para el comando `port`, una vez que el entorno invitado esté integrado.
-- El selector de carpeta SAF todavía no recorre ni copia su contenido. Por ahora deben seleccionarse los archivos NSP/XCI individuales.
-- No se ejecuta todavía el inspector: la APK no incluye Python, payload, guest launcher ni el runtime requerido. No se muestra un resultado ficticio.
-
-### Siguiente requisito para integración real
-
-Incorporar el payload Android upstream de forma reproducible y compatible con GPL-3.0, incluyendo su proceso de extracción/verificación y las clases que gestionan el rootfs y el guest process. Después, conectar la ruta de la carpeta preparada al inspector y decodificar su JSON en la interfaz. El build Gradle actual solo produce el launcher y no puede validar por sí solo el runtime.
+No se incluyen juegos, actualizaciones, DLC, firmware ni claves. La compilación del launcher no equivale a una prueba del motor ni del juego.
