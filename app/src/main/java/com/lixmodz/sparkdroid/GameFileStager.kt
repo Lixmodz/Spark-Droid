@@ -2,6 +2,7 @@ package com.lixmodz.sparkdroid
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
@@ -9,6 +10,58 @@ import java.io.FileOutputStream
 /** Copies selected SAF documents to app-private storage; it does not inspect or convert them. */
 object GameFileStager {
     data class StagedFile(val role: String, val uri: Uri, val name: String)
+
+    private val supportedExtensions = setOf("nsp", "xci")
+    private const val MAX_FOLDER_FILES = 500
+    private const val MAX_FOLDER_DEPTH = 16
+
+    /**
+     * Recursively lists NSP/XCI documents from a SAF tree.
+     * Limits protect against unexpectedly huge trees and provider loops.
+     */
+    fun collectFolderFiles(context: Context, treeUri: Uri): List<StagedFile> {
+        val result = mutableListOf<StagedFile>()
+        val visited = mutableSetOf<String>()
+
+        fun visit(parentDocumentId: String, depth: Int) {
+            require(depth <= MAX_FOLDER_DEPTH) {
+                "La carpeta supera el límite de profundidad ($MAX_FOLDER_DEPTH)."
+            }
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocumentId)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            context.contentResolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val documentId = cursor.getString(idColumn) ?: continue
+                    if (!visited.add(documentId)) continue
+                    val displayName = cursor.getString(nameColumn) ?: "archivo"
+                    val mime = cursor.getString(mimeColumn)
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        visit(documentId, depth + 1)
+                    } else {
+                        val extension = displayName.substringAfterLast('.', "").lowercase()
+                        if (extension in supportedExtensions) {
+                            val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+                            result.add(StagedFile("folder_${result.size + 1}", documentUri, displayName))
+                            require(result.size <= MAX_FOLDER_FILES) {
+                                "La carpeta contiene más de $MAX_FOLDER_FILES archivos NSP/XCI."
+                            }
+                        }
+                    }
+                }
+            } ?: throw IllegalStateException("Android no pudo leer el contenido de la carpeta seleccionada.")
+        }
+
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        visit(rootId, 0)
+        return result
+    }
 
     fun estimateBytes(context: Context, files: List<StagedFile>): Long? {
         var total = 0L
@@ -38,7 +91,7 @@ object GameFileStager {
         var copied = 0L
         try {
             files.forEachIndexed { index, item ->
-                // Keep original dump names/extensions so the upstream NSP scanner can identify them.
+                // Keep original dump names/extensions so the upstream scanner can identify them.
                 val safeName = item.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
                     .take(120).ifBlank { "game-file.nsp" }
                 val original = File(safeName)
