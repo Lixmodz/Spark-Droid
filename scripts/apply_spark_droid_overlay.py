@@ -95,6 +95,7 @@ import java.util.concurrent.TimeUnit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -106,6 +107,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -113,6 +115,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.nx.android.data.PrefsStore
@@ -175,22 +179,34 @@ class SparkLauncherActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme {
+            val sparkColors = darkColorScheme(
+                primary = Color(0xFFFF8A24),
+                onPrimary = Color(0xFF1A0B05),
+                secondary = Color(0xFF42C8FF),
+                onSecondary = Color(0xFF00131D),
+                background = Color(0xFF070D18),
+                surface = Color(0xFF111D30),
+                onBackground = Color(0xFFF7F4EF),
+                onSurface = Color(0xFFF7F4EF)
+            )
+            MaterialTheme(colorScheme = sparkColors) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = Color(0xFF070D18)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF07101F), Color(0xFF24101A), Color(0xFF07101F))))
+                            .verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.Top
                     ) {
-                        Text("SPARK-DROID", style = MaterialTheme.typography.headlineLarge)
-                        Spacer(Modifier.height(8.dp))
-                        Text("DRAGON BALL: Sparking! ZERO", style = MaterialTheme.typography.titleLarge)
+                        Text("SPARK-DROID", color = Color(0xFFFF9A32), style = MaterialTheme.typography.headlineLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text("DRAGON BALL: Sparking! ZERO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
-                        Text("Nintendo Switch · Title ID $TITLE_ID")
+                        Text("NINTENDO SWITCH  ·  TITLE ID $TITLE_ID", color = Color(0xFFFFD39A), style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(22.dp))
-                        Text("ARCHIVOS DEL JUEGO", style = MaterialTheme.typography.titleMedium)
+                        Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = { folderPicker.launch(selectedFolder) },
@@ -201,7 +217,7 @@ class SparkLauncherActivity : ComponentActivity() {
                         Spacer(Modifier.height(8.dp))
                         Text(selectedFolder?.toString() ?: "Ninguna carpeta seleccionada")
                         Spacer(Modifier.height(18.dp))
-                        Text("PERFIL DEL JUEGO")
+                        Text("PERFIL DEL JUEGO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
                         Button(
                             onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                             enabled = environmentSetup.ready,
@@ -224,10 +240,10 @@ class SparkLauncherActivity : ComponentActivity() {
                             Text(if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm")
                         }
                         Spacer(Modifier.height(18.dp))
-                        Text("ESTADO", style = MaterialTheme.typography.titleMedium)
+                        Text("ESTADO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
                         Text(status)
                         Spacer(Modifier.height(12.dp))
-                        Text("RESULTADO DEL INSPECTOR", style = MaterialTheme.typography.titleMedium)
+                        Text("RESULTADO DEL INSPECTOR", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
                         Text(report)
                         Spacer(Modifier.height(20.dp))
                         Button(
