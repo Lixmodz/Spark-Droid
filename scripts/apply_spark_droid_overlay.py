@@ -230,7 +230,8 @@ class SparkLauncherActivity : ComponentActivity() {
     private var status by mutableStateOf("Selecciona la carpeta que contiene tus archivos NSP/XCI.")
     private var selectedFolder by mutableStateOf<Uri?>(null)
     private var report by mutableStateOf("Todavía no se ha inspeccionado ningún archivo.")
-    private var profileStatus by mutableStateOf("Aún no se ha importado el paquete de perfiles.")
+    private var settingsOpen by mutableStateOf(false)
+    private var preparationElapsed by mutableStateOf("Aún no se ha preparado el juego.")
     private var stagedGameFile by mutableStateOf<File?>(null)
     private var canPortGame by mutableStateOf(false)
     private var experimentalPort by mutableStateOf(false)
@@ -266,11 +267,6 @@ class SparkLauncherActivity : ComponentActivity() {
             } }
         }
         setContent {
-            val profilePicker = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.OpenDocument()
-            ) { uri ->
-                if (uri != null) importProfiles(uri)
-            }
             val keysPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri -> if (uri != null) importProdKeys(uri) }
@@ -314,104 +310,52 @@ class SparkLauncherActivity : ComponentActivity() {
                             .verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.Top
                     ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(286.dp)
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.spark_droid_hero),
-                                contentDescription = "Ilustración de combate con energía dorada y azul",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            Box(
-                                modifier = Modifier.fillMaxSize().background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color(0xCC070D18), Color(0xFF070D18))
-                                    )
-                                )
-                            )
-                            Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                                Text("SPARK-DROID", color = Color(0xFFFFB13B), style = MaterialTheme.typography.headlineLarge)
-                                Text("DRAGON BALL: Sparking! ZERO", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                                Text("NINTENDO SWITCH  ·  TITLE ID $TITLE_ID", color = Color(0xFFFFD39A), style = MaterialTheme.typography.labelMedium)
+                        if (settingsOpen) {
+                            Text("AJUSTES DE SPARK-DROID", color = Color(0xFFFFB13B), style = MaterialTheme.typography.headlineSmall)
+                            Text("Configuración dedicada a Sparking! ZERO", color = Color.White)
+                            Spacer(Modifier.height(18.dp))
+                            Text("PROD.KEYS", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
+                            CloudActionButton(label = if (prefs.keys.isBlank()) "＋  Importar prod.keys" else "✓  Cambiar prod.keys", modifier = Modifier.fillMaxWidth(), onClick = { keysPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) })
+                            Text(keysStatus, color = if (prefs.keys.isNotBlank() && File(prefs.keys).isFile) Color(0xFF77E6A2) else Color(0xFFFFC17A))
+                            Spacer(Modifier.height(20.dp))
+                            Text("DRIVER VULKAN", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
+                            CloudActionButton(label = "＋  Importar driver Vulkan (ZIP / SO)", modifier = Modifier.fillMaxWidth(), onClick = { driverPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) })
+                            Text("Driver activo: $activeDriverLabel", color = Color(0xFF77E6A2))
+                            Text(driverStatus, color = Color(0xFFFFC17A))
+                            Spacer(Modifier.height(16.dp))
+                            Text("DISPOSITIVO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
+                            Text(hardwareStatus, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(22.dp))
+                            CloudActionButton(label = "←  Volver al inicio", modifier = Modifier.fillMaxWidth(), onClick = { settingsOpen = false })
+                        } else {
+                            Box(modifier = Modifier.fillMaxWidth().height(286.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
+                                Image(painter = painterResource(R.drawable.spark_droid_hero), contentDescription = "Sparking ZERO", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC070D18), Color(0xFF070D18)))))
+                                Column(modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                                    Text("SPARK-DROID", color = Color(0xFFFFB13B), style = MaterialTheme.typography.headlineLarge)
+                                    Text("DRAGON BALL: Sparking! ZERO", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                    Text("LAUNCHER ANDROID · VULKAN", color = Color(0xFFFFD39A), style = MaterialTheme.typography.labelMedium)
+                                }
                             }
+                            Spacer(Modifier.height(18.dp))
+                            Text("JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
+                            CloudActionButton(label = if (selectedFolder == null) "＋  Seleccionar carpeta Game" else "✓  Cambiar carpeta Game", modifier = Modifier.fillMaxWidth(), onClick = { folderPicker.launch(selectedFolder) })
+                            Text(selectedFolder?.toString() ?: "Ninguna carpeta del juego seleccionada")
+                            Spacer(Modifier.height(12.dp))
+                            CloudActionButton(label = if (isPorting) "Preparando Sparking! ZERO…" else "Preparar juego", enabled = selectedFolder != null && environmentSetup.ready && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { inspectSelectedFolder() })
+                            Spacer(Modifier.height(8.dp))
+                            CloudActionButton(label = if (isPorting) "Procesando…" else "Continuar preparación", enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting, modifier = Modifier.fillMaxWidth(), onClick = { prepareGameWithNx2arm() })
+                            Spacer(Modifier.height(16.dp))
+                            Text("PREPARACIÓN", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
+                            Text(status, color = Color.White)
+                            Text("Tiempo transcurrido: $preparationElapsed", color = Color(0xFF54D5FF))
+                            if (isPorting) { Spacer(Modifier.height(8.dp)); LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+                            Spacer(Modifier.height(12.dp))
+                            Text("DETALLES Y REGISTRO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
+                            Text(report, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(16.dp))
+                            CloudActionButton(label = "⚙  Ajustes: prod.keys y driver", modifier = Modifier.fillMaxWidth(), onClick = { settingsOpen = true })
                         }
-                        Spacer(Modifier.height(22.dp))
-                        Text("CONFIGURACIÓN", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        CloudActionButton(
-                            label = if (prefs.keys.isBlank()) "＋  Importar prod.keys" else "✓  Cambiar prod.keys",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { keysPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(keysStatus, color = if (prefs.keys.isNotBlank() && File(prefs.keys).isFile) Color(0xFF77E6A2) else Color(0xFFFFC17A))
-                        Spacer(Modifier.height(14.dp))
-                        CloudActionButton(
-                            label = "＋  Importar driver Vulkan (ZIP / SO)",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { driverPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text("Driver disponible: $activeDriverLabel", color = Color(0xFF77E6A2))
-                        Text(driverStatus, color = Color(0xFFFFC17A))
-                        Spacer(Modifier.height(8.dp))
-                        Text("PERFIL DEL DISPOSITIVO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleSmall)
-                        Text(hardwareStatus, color = Color(0xFFD5E6F5), style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(18.dp))
-                        Text("ARCHIVOS DEL JUEGO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        CloudActionButton(
-                            label = if (selectedFolder == null) "＋  Seleccionar carpeta Game" else "✓  Cambiar carpeta Game",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { folderPicker.launch(selectedFolder) }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(selectedFolder?.toString() ?: "Ninguna carpeta Game seleccionada")
-                        Spacer(Modifier.height(18.dp))
-                        Text("PERFIL DEL JUEGO", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
-                        CloudActionButton(
-                            label = "Importar ZIP de perfiles nx2arm",
-                            enabled = environmentSetup.ready,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { profilePicker.launch(arrayOf("application/zip", "application/octet-stream")) }
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(profileStatus)
-                        Spacer(Modifier.height(18.dp))
-                        CloudActionButton(
-                            label = "Preparar e inspeccionar archivos",
-                            enabled = selectedFolder != null,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { inspectSelectedFolder() }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        CloudActionButton(
-                            label = if (isPorting) "Preparando juego…" else "Preparar juego con nx2arm",
-                            enabled = canPortGame && stagedGameFile != null && environmentSetup.ready && !isPorting,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { prepareGameWithNx2arm() }
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        Text("ESTADO", color = Color(0xFFFF9A32), style = MaterialTheme.typography.titleMedium)
-                        Text(status)
-                        Spacer(Modifier.height(12.dp))
-                        Text("RESULTADO DEL INSPECTOR", color = Color(0xFF54D5FF), style = MaterialTheme.typography.titleMedium)
-                        Text(report)
-                        Spacer(Modifier.height(20.dp))
-                        CloudActionButton(
-                            label = "Abrir configuración del motor nx2arm",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                startActivity(Intent(this@SparkLauncherActivity, MainActivity::class.java))
-                            }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "El inspector usa el porter real de nx2arm. La validación del Title ID no " +
-                                "significa que el juego ya sea compatible ni que pueda ejecutarse."
-                        )
                     }
                 }
                 if (!environmentSetup.ready || envBuild.running || envBuild.error.isNotBlank()) {
@@ -547,67 +491,13 @@ class SparkLauncherActivity : ComponentActivity() {
         }
     }
 
-    private fun importProfiles(uri: Uri) {
-        lifecycleScope.launch {
-            profileStatus = "Copiando paquete de perfiles…"
-            try {
-                val staged = withContext(Dispatchers.IO) {
-                    require(environmentSetup.ready) { "Primero debe prepararse el entorno nx2arm." }
-                    require(filesDir.usableSpace >= 1_500_000_000L) {
-                        "Se necesitan al menos 1.5 GB libres para importar el paquete de perfiles."
-                    }
-                    val target = File(filesDir, "spark-droid-profiles-import.zip")
-                    var copied = 0L
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(1024 * 1024)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                copied += count
-                                require(copied <= 1_500_000_000L) { "El ZIP supera el límite de 1.5 GB." }
-                                output.write(buffer, 0, count)
-                            }
-                        }
-                    } ?: error("No se pudo abrir el ZIP seleccionado.")
-                    require(target.length() > 0L) { "El ZIP está vacío." }
-                    target
-                }
-                profileStatus = "Validando e importando perfiles con nx2arm…"
-                val result = withContext(Dispatchers.IO) {
-                    val process = guestLauncher.guest(
-                        listOf("-m", "porter.phone_cli", "profiles", "import", staged.absolutePath)
-                    )
-                    val output = StringBuilder()
-                    val reader = Thread {
-                        runCatching {
-                            process.inputStream.bufferedReader().forEachLine { output.append(it).append('\\n') }
-                        }
-                    }.apply { isDaemon = true; start() }
-                    if (!process.waitFor(5, TimeUnit.MINUTES)) {
-                        process.destroyForcibly()
-                        error("La importación superó el límite de cinco minutos.")
-                    }
-                    reader.join(1500)
-                    staged.delete()
-                    val message = output.toString().trim()
-                    require(process.exitValue() == 0) {
-                        message.ifBlank { "nx2arm rechazó el paquete de perfiles." }
-                    }
-                    message
-                }
-                profileStatus = result.ifBlank { "Perfiles importados correctamente." }
-            } catch (error: Exception) {
-                profileStatus = "No se pudo importar el paquete: ${error.message ?: error.javaClass.simpleName}"
-            }
-        }
-    }
-
     private fun prepareGameWithNx2arm() {
         val game = stagedGameFile ?: return
         if (!canPortGame || !environmentSetup.ready || isPorting) return
         lifecycleScope.launch {
             isPorting = true
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            preparationElapsed = "0 s"
             status = if (experimentalPort) {
                 "Iniciando preparación experimental con nx2arm…"
             } else {
@@ -631,7 +521,9 @@ class SparkLauncherActivity : ComponentActivity() {
                             val visible = tail.joinToString("\\n")
                             withContext(Dispatchers.Main) {
                                 report = visible
-                                status = "Preparando juego… el progreso detallado aparece abajo."
+                                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
+                                preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
+                                status = "Preparando Sparking! ZERO… progreso detallado en el registro."
                             }
                         }
                     }
@@ -649,6 +541,8 @@ class SparkLauncherActivity : ComponentActivity() {
                 status = "No se pudo iniciar el porter nx2arm."
                 report = error.message ?: error.javaClass.simpleName
             } finally {
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000
+                preparationElapsed = "${elapsed / 60} min ${elapsed % 60} s"
                 isPorting = false
             }
         }
