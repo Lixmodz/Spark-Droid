@@ -57,6 +57,28 @@ for rel in (
 ):
     require((UPSTREAM / rel).is_file(), f"dependencia crítica upstream presente: {rel}")
 
+# Verify the actual runtime hand-off contracts, not just that similarly named files exist.
+environment = read(UPSTREAM / "android/app/src/main/java/com/nx/android/domain/environment/EnvironmentSetup.kt")
+guest = read(UPSTREAM / "android/app/src/main/java/com/nx/android/domain/environment/GuestProcessLauncher.kt")
+inspector = read(UPSTREAM / "android/app/src/main/java/com/nx/android/data/PortInspector.kt")
+runner = read(UPSTREAM / "android/app/src/main/java/com/nx/android/data/PortRunner.kt")
+paths = read(UPSTREAM / "android/app/src/main/java/com/nx/android/core/storage/AppPaths.kt")
+packager = read(UPSTREAM / "packaging/android-apk/build_apk.sh")
+
+for token in ("val ready: Boolean", "val lastCheck: String", "fun needsRebuild()", "fun rebuild(", "fun patchInterpreters()"):
+    require(token in environment, f"EnvironmentSetup conserva contrato: {token}")
+for token in ("fun guestEnv()", "fun guest(args: List<String>"):
+    require(token in guest, f"GuestProcessLauncher conserva contrato: {token}")
+for token in ('"inspect", gameFile, "--json"', "TIMEOUT_MS = 90_000L", "environment.ready"):
+    require(token in inspector, f"PortInspector conserva ejecución JSON/timeout: {token}")
+for token in ('"port", gameFile', '"--progress", "json", "--app"', "fun doctor("):
+    require(token in runner, f"PortRunner conserva contrato de ejecución: {token}")
+for token in ("val rootfs =", "val tool =", "val configs =", "val ports =", "val runtimes =", "val mods ="):
+    require(token in paths, f"AppPaths conserva ruta privada: {token}")
+for token in ("build_toolchain.py", "build_assets.py", "build_adrenotools.py", "payload-arm64.tar.gz", "Python 3.11+"):
+    require(token in packager, f"pipeline de APK incluye requisito de runtime: {token}")
+
+
 require('applicationId = "com.lixmodz.sparkdroid"' in spark_build,
         "applicationId final sigue siendo com.lixmodz.sparkdroid")
 require('android:screenOrientation="portrait"' in spark_manifest,
