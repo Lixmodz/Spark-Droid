@@ -20,6 +20,7 @@ PACKAGE_VERSION = "v327680"  # Sparking! ZERO 2.0.76 in the pinned DroidPlay pro
 DISPLAY_VERSION = "2.0.76"
 HOST_NAME = f"libdmhost_{TITLE_ID}.so"
 LOADER_NAME = "libnxloader.so"
+DRIVER_LIBS = ("libadrenotools.so", "libhook_impl.so", "libmain_hook.so")
 
 
 def run(command: list[str], *, cwd: Path, env: dict[str, str]) -> None:
@@ -185,6 +186,11 @@ def main() -> int:
     jni.mkdir(parents=True, exist_ok=True)
     shutil.copy2(host, jni / HOST_NAME)
     shutil.copy2(loader, jni / LOADER_NAME)
+    for library in DRIVER_LIBS:
+        source_library = data_root / "loader" / library
+        if not source_library.is_file():
+            raise RuntimeError(f"DroidPlay no produjo la biblioteca Vulkan requerida: {source_library}")
+        shutil.copy2(source_library, jni / library)
 
     work = source.parent if source.is_file() else source
     work = work / f"{TITLE_ID}_build"
