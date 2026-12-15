@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
         body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
         body.addView(card("COMPATIBILIDAD", "Perfil DroidPlay Core específico encontrado. El perfil reporta pruebas en Mac hasta el tutorial; Sparking! ZERO en Android aún no está verificado. La prueba en este dispositivo será experimental."))
-        body.addView(card("FORMATO NUP", "DroidPlay Core admite un contenedor .nup que puede reunir juego base, actualización y DLC. El builder lo procesa en un equipo compatible y genera un ZIP preparado; Spark-Droid importa ese ZIP. El teléfono no descifra ni convierte el NUP por sí mismo."))
+        body.addView(card("FORMATOS COMPATIBLES", "Spark-Droid admite NSP y XCI del juego base, actualizaciones y DLC; también admite un contenedor NUP. El builder de DroidPlay procesa una carpeta con NSP/XCI y tus propias prod.keys, o un NUP sin claves, en un equipo Linux compatible. Después genera un ZIP preparado que importas aquí. El teléfono solo selecciona y almacena los archivos: no descifra ni convierte los paquetes."))
         status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
         body.addView(status)
         body.addView(section("ARCHIVOS DEL JUEGO"))
