@@ -29,6 +29,7 @@ class MainActivity : Activity() {
         private const val UPDATE = 11
         private const val DLC = 12
         private const val FOLDER = 13
+        private const val PREPARED_PACKAGE = 14
         private const val PREFS = "spark_droid_selection"
         private const val TITLE_ID = "010035F022078000"
         private const val VERSION = "2.0.76"
@@ -83,6 +84,7 @@ class MainActivity : Activity() {
         body.addView(button("Diagnóstico estático del motor") { diagnoseRuntime() })
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
+        body.addView(button("Importar paquete preparado para Android (.zip)") { pickPreparedPackage() })
         body.addView(button("Comprobar runtime nativo ARM64") { inspectNativeRuntime() })
         body.addView(button("Iniciar juego · experimental") { launchNativeGame() })
         body.addView(section("REGISTRO"))
@@ -105,6 +107,54 @@ class MainActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         startActivityForResult(i, kind)
+    }
+
+    private fun pickPreparedPackage() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "Paquete preparado de Sparking! ZERO 2.0.76")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(i, PREPARED_PACKAGE)
+    }
+
+    private fun importPreparedPackage(uri: Uri) {
+        status.text = "Estado: importando y validando paquete preparado…"
+        val progress = ProgressDialog(this).apply {
+            setTitle("Importando Sparking! ZERO")
+            setMessage("Validando y copiando los datos preparados…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            isIndeterminate = true
+            setCancelable(false)
+            show()
+        }
+        Thread {
+            try {
+                val installed = PreparedPackageInstaller.install(this, uri) { copied, _ ->
+                    runOnUiThread {
+                        progress.isIndeterminate = false
+                        progress.max = 100
+                        // El ZIP no siempre declara tamaños descomprimidos; mostrar bytes copiados sin inventar un porcentaje.
+                        progress.setMessage(String.format(java.util.Locale.US, "Importados %.2f GB…",
+                            copied / (1024.0 * 1024.0 * 1024.0)))
+                    }
+                }
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: datos preparados instalados · 2.0.76"
+                    addLog("Paquete validado e instalado en: " + installed.absolutePath)
+                    addLog("Se verificaron Title ID, versión, code/main.fixups.tsv, game.json y RomFS.")
+                    addLog("Ahora comprueba las bibliotecas nativas ARM64 antes de intentar iniciar.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    progress.dismiss()
+                    status.text = "Estado: importación rechazada"
+                    addLog("No se instaló el paquete: " + (error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }.start()
     }
 
     private fun pickFolder() {
@@ -166,6 +216,10 @@ class MainActivity : Activity() {
             FOLDER -> {
                 gameFolder = selected.first()
                 addLog("Carpeta seleccionada: " + gameFolder.toString())
+            }
+            PREPARED_PACKAGE -> {
+                importPreparedPackage(selected.first())
+                return
             }
         }
         saveSelection()
