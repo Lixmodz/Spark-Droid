@@ -229,27 +229,39 @@ class MainActivity : Activity() {
         java.io.File(applicationInfo.nativeLibraryDir, name)
 
     private fun inspectNativeRuntime() {
-        val loader = nativeLibraryPath("libnxloader.so")
-        val host = nativeLibraryPath("libdmhost_$TITLE_ID.so")
-        val loaderOk = loader.isFile
-        val hostOk = host.isFile
-        addLog((if (loaderOk) "[OK] " else "[FALTA] ") + "libnxloader.so: " + loader.absolutePath)
-        addLog((if (hostOk) "[OK] " else "[FALTA] ") + host.name + ": " + host.absolutePath)
-        if (loaderOk && hostOk) {
+        val required = listOf(
+            "libnxloader.so",
+            "libdmhost_$TITLE_ID.so",
+            "libadrenotools.so",
+            "libhook_impl.so",
+            "libmain_hook.so"
+        )
+        val missing = required.filter { library -> !nativeLibraryPath(library).isFile }
+        required.forEach { library ->
+            val file = nativeLibraryPath(library)
+            addLog((if (file.isFile) "[OK] " else "[FALTA] ") + library + ": " + file.absolutePath)
+        }
+        if (missing.isEmpty()) {
             status.text = "Estado: bibliotecas nativas presentes; falta validar datos del juego"
             addLog("Bibliotecas encontradas. Esto no confirma que el host arranque ni que el contenido esté preparado.")
         } else {
             status.text = "Estado: runtime nativo incompleto"
-            addLog("No se inicia el juego: faltan bibliotecas ARM64 generadas por el builder DroidPlay Core.")
+            addLog("No se inicia el juego: faltan bibliotecas ARM64: " + missing.joinToString())
         }
     }
 
     private fun launchNativeGame() {
-        val loader = nativeLibraryPath("libnxloader.so")
-        val host = nativeLibraryPath("libdmhost_$TITLE_ID.so")
-        if (!loader.isFile || !host.isFile) {
-            status.text = "Estado: runtime nativo no instalado"
-            addLog("Inicio cancelado: se requieren libnxloader.so y " + host.name + " dentro del APK.")
+        val requiredLibraries = listOf(
+            "libnxloader.so",
+            "libdmhost_$TITLE_ID.so",
+            "libadrenotools.so",
+            "libhook_impl.so",
+            "libmain_hook.so"
+        )
+        val missingLibraries = requiredLibraries.filter { !nativeLibraryPath(it).isFile }
+        if (missingLibraries.isNotEmpty()) {
+            status.text = "Estado: runtime nativo incompleto"
+            addLog("Inicio cancelado: faltan bibliotecas ARM64: " + missingLibraries.joinToString())
             return
         }
 
