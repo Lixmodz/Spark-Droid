@@ -23,7 +23,9 @@ El builder upstream es `vendor/droidplay-core/scripts/build_android_from_nsp.py`
 
 El wrapper de Spark-Droid acepta un NUP individual o una carpeta con un único NUP. Para NSP/XCI admite tanto un archivo individual (resuelve automáticamente su carpeta contenedora) como una carpeta con el juego base y sus actualizaciones. En ambos casos NSP/XCI requiere `--keys`. También admite una carpeta dump extraída. No mezcles NUP y NSP/XCI en la misma carpeta. El comando `--check` ejecuta la comprobación de dependencias del builder upstream sin procesar archivos del juego.
 
-El wrapper llama al CLI real con la entrada posicional, `--title-id 010035F022078000`, `--package v327680`, `--no-push` y `--progress json`. Las claves solo se pasan cuando la entrada no es un NUP. La compilación se ejecuta en un host Linux x86_64 compatible con las dependencias upstream; el launcher Android no descifra ni convierte los paquetes.
+El wrapper llama al CLI real con la entrada posicional, `--title-id 010035F022078000`, `--package v327680` y `--progress json`. Sin `--serial` añade `--no-push` y no instala el launcher genérico. Con `--serial <ADB>` no usa `--no-push`: permite al builder upstream usar el POCO para el descifrado Oodle de Unreal y, como parte de ese procedimiento, instala/actualiza la app auxiliar `org.nxnative.android` y copia temporalmente los datos del juego a su almacenamiento. Spark-Droid conserva su paquete e interfaz propios; no se fusionan. Las claves solo se pasan cuando la entrada es NSP/XCI. La compilación se ejecuta en un host Linux x86_64 compatible con las dependencias upstream; el launcher Android no descifra ni convierte los paquetes por sí mismo.
+
+**Importante para Sparking! ZERO:** el perfil describe shaders inline Oodle y paquetes Unreal Oodle. En Linux, es probable que el build necesite el modo asistido con `--serial`, salvo que los datos Oodle ya se hayan decodificado en una compilación Mac compatible. No se debe considerar completado el build si esa etapa falla.
 
 ## Perfil y versión
 
@@ -43,6 +45,8 @@ El ZIP se importa desde la opción **Importar paquete preparado para Android (.z
 
 - Host de compilación Linux x86_64 con Python y módulos requeridos, .NET SDK 10, Android SDK/NDK, CMake y herramientas descritas por DroidPlay Core.
 - NSP/XCI cifrados requieren las claves locales propias. No se copian al APK, ZIP ni repositorio.
+- Para descifrado Oodle asistido, conecta el POCO por ADB y usa `--serial <serial>`; esto instala/actualiza el helper separado `org.nxnative.android`. Spark-Droid conserva `com.lixmodz.sparkdroid`.
+- Si no se quiere instalar el helper, solo puede continuarse cuando el pipeline no necesite decodificación Oodle en el teléfono (por ejemplo, con los datos ya decodificados por una compilación Mac compatible).
 - Los archivos del juego, actualizaciones, DLC, firmware y claves no se suben a GitHub ni a Actions.
 - Los paquetes muy grandes necesitan espacio suficiente en el host y en el POCO.
 - La decodificación de shaders Oodle puede requerir pasos adicionales del pipeline upstream. El wrapper no debe declarar terminado el proceso si el builder se detiene por esa etapa.
@@ -69,6 +73,18 @@ python3 scripts/build_spark_droid_android.py \
   --input /ruta/a/tu-juego.nup \
   --sdk "$ANDROID_HOME"
 ```
+
+Si el builder se detiene porque necesita decodificar Oodle con el teléfono, vuelve a ejecutar con el dispositivo conectado y su serial ADB:
+
+```bash
+python3 scripts/build_spark_droid_android.py \\
+  --core ./vendor/droidplay-core \\
+  --input /ruta/a/tu-juego.nup \\
+  --serial TU_SERIAL_ADB \\
+  --sdk "$ANDROID_HOME"
+```
+
+Ese modo instala el helper DroidPlay separado para realizar la etapa Oodle; no reemplaza Spark-Droid.
 
 Para NSP/XCI, puedes pasar un archivo individual (el wrapper toma su carpeta contenedora) o la carpeta que contiene los paquetes y tus propias claves:
 
