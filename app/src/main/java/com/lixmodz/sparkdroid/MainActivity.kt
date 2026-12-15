@@ -133,9 +133,7 @@ class MainActivity : Activity() {
             try {
                 val installed = PreparedPackageInstaller.install(this, uri) { copied, _ ->
                     runOnUiThread {
-                        progress.isIndeterminate = false
-                        progress.max = 100
-                        // El ZIP no siempre declara tamaños descomprimidos; mostrar bytes copiados sin inventar un porcentaje.
+                        // El ZIP no siempre declara tamaños descomprimidos; conservar el progreso indeterminado.
                         progress.setMessage(String.format(java.util.Locale.US, "Importados %.2f GB…",
                             copied / (1024.0 * 1024.0 * 1024.0)))
                     }
