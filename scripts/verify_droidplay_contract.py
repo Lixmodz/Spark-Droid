@@ -83,4 +83,8 @@ require('"--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"' in w
 require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper, "wrapper exige host y loader ARM64")
 require("prod.keys" in wrapper and "no sube" not in wrapper.lower(), "wrapper requiere claves locales sin codificarlas en el repositorio")
 
+require('val gameRoot = java.io.File(getExternalFilesDir(null), "games/$TITLE_ID")' in main,
+        "launcher comprueba el directorio de datos privado del juego")
+require('(!romfsImage.isFile && !romfsFolder.isDirectory)' in main,
+        "launcher bloquea el inicio si no hay RomFS preparado")
 print("PASS: contrato y wrapper 2.0.76 verificados. Esto NO certifica que Sparking! ZERO funcione en Android.")
