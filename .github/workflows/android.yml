@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
       - name: Verify pinned DroidPlay Core and Sparking! ZERO profile
         run: |
-          python -m py_compile scripts/verify_droidplay_contract.py
+          python -m py_compile scripts/verify_droidplay_contract.py scripts/build_spark_droid_android.py
           python scripts/verify_droidplay_contract.py
 
   build-spark-launcher:
