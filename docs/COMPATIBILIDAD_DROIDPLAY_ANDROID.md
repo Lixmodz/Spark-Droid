@@ -56,3 +56,28 @@ No se debe reemplazar la interfaz Spark-Droid por la interfaz genérica upstream
 - Juego funcional en el POCO F7 Ultra: **pendiente de prueba real**.
 
 No se deben prometer 60 ni 120 FPS. Los valores del perfil provienen de las pruebas Mac, no de un benchmark Android.
+
+
+## Compilación fijada para Sparking! ZERO 2.0.76
+
+Se añadió `scripts/build_spark_droid_android.py`. El wrapper:
+- fija el Title ID `010035F022078000`;
+- fija el paquete upstream `v327680`, referencia del perfil para 2.0.76;
+- solo acepta un contenedor `.nup` como archivo o una carpeta de paquetes;
+- exige que el usuario proporcione sus propios archivos y `prod.keys` en la máquina de compilación;
+- ejecuta el builder upstream con `--no-push`, usa un directorio de datos aislado y copia las dos bibliotecas ARM64 a `app/src/main/jniLibs/arm64-v8a/`;
+- compila Spark-Droid con Gradle y copia el APK de depuración a la carpeta de salida.
+
+Ejemplo (Linux x86_64, desde el repositorio Spark-Droid):
+
+```bash
+python3 scripts/build_spark_droid_android.py \
+  --core ./vendor/droidplay-core \
+  --input /ruta/a/tu-dump.nup \
+  --keys /ruta/privada/prod.keys \
+  --sdk "$ANDROID_HOME"
+```
+
+El wrapper **no** sube el dump ni las claves. El builder upstream debe confirmar que el contenido corresponde al Title ID y a `v327680`; si esa versión no está presente, la compilación debe detenerse.
+
+**Límite pendiente:** el wrapper prepara e incorpora las bibliotecas nativas, pero todavía no instala el árbol de datos generado por el builder en el directorio privado de Spark-Droid. Por ello, el APK resultante no debe considerarse todavía una versión jugable. Falta el importador del paquete de datos y la comprobación real del menú principal en el POCO F7 Ultra.
