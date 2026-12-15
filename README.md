@@ -1,69 +1,64 @@
 # Spark-Droid
 
-Launcher Android dedicado a **DRAGON BALL: Sparking! ZERO** (Nintendo Switch), basado en el enfoque ARM64 nativo de nx2Arm/nx2android.
+Launcher Android vertical dedicado a **DRAGON BALL: Sparking! ZERO** (Nintendo Switch). Esta rama sustituye la base nx2arm por **DroidPlay Core**, el mismo motor que utiliza ComT-Deluxe.
 
-> **Estado: base del launcher y host upstream compilados en CI; el runtime completo todavía no está integrado y el juego no está validado.**
+> **Estado honesto:** el perfil específico del juego existe y el código Android de DroidPlay Core está presente. El perfil documenta pruebas de Sparking! ZERO en Mac, no en Android. Esta migración es una base de integración; todavía no demuestra que el juego arranque en el POCO F7 Ultra ni que la interfaz Spark-Droid ya controle el motor.
 
-## Objetivo
-
-Crear una aplicación Android vertical para preparar, validar, recopilar y ejecutar una instalación local del juego, sin alojar ni distribuir contenido del juego ni claves.
-
-### Perfil objetivo
+## Identidad del juego
 
 | Campo | Valor |
 |---|---|
 | Juego | DRAGON BALL: Sparking! ZERO |
 | Title ID | `010035F022078000` |
-| Versión de referencia | `2.0.76` |
-| Arquitectura Android | `arm64-v8a` |
-| API gráfica | Vulkan |
-| GPU de referencia del usuario | Qualcomm Adreno 830 |
-| Objetivo de rendimiento | 60 FPS (objetivo, no garantía) |
+| Perfil | `vendor/droidplay-core/dm/games/010035F022078000` |
+| Actualización de referencia del perfil | 2.0.76 (v327680) |
+| Motor | DroidPlay Core |
+| Motor gráfico | Vulkan |
+| Arquitectura objetivo | arm64-v8a |
+| Dispositivo de referencia | POCO F7 Ultra · Adreno 830 |
 
-La lista de compatibilidad de nx2Arm marca este perfil como pendiente (`[ ]`). La versión 2.0.76 y los 60 FPS son datos del perfil de referencia, no una prueba de que el juego ya funcione en Android.
+La versión 2.0.76 es la referencia que declara el perfil, no una exigencia confirmada para todas las revisiones ni una prueba de compatibilidad Android.
 
-## Flujo previsto
+## Qué toma de ComT-Deluxe
 
-1. Seleccionar el dump propio del juego base o una carpeta que contenga los archivos admitidos.
-2. Seleccionar opcionalmente la actualización y el contenido adicional propio.
-3. Inspeccionar Title ID, versiones y contenido detectado.
-4. Mostrar por separado el estado del juego base, update y cada DLC.
-5. Ejecutar el pipeline ARM64 compatible y generar el paquete de datos.
-6. Validar el paquete y guardar logs de compilación y ejecución.
-7. Iniciar el juego únicamente cuando las comprobaciones requeridas hayan pasado.
+- Submódulo DroidPlay Core fijado a un commit reproducible.
+- Pipeline de compilación Android de `scripts/build_android_from_nsp.py`.
+- Perfil dedicado de Sparking! ZERO y sus ajustes de Unreal Engine 5.1.1.
+- Validación automatizada de la revisión upstream y de los archivos del perfil.
+- Reglas BYOG: los archivos del juego y las claves permanecen fuera del repositorio.
 
-nx2Arm documenta que una carpeta de juego o un dump combinado NSP/XCI puede contener el juego base, updates y DLC; el CLI también enumera por separado las actualizaciones y los DLC detectados. Spark-Droid debe verificar el comportamiento exacto del pipeline antes de prometer compatibilidad con archivos separados.
+## Qué se conserva de Spark-Droid
 
-## Principios
+- Identidad de paquete `com.lixmodz.sparkdroid`.
+- Launcher propio, vertical y con marca Spark-Droid.
+- Selectores y estado local de los archivos.
+- Diagnósticos explícitos: detectado, preparado y probado no son el mismo estado.
 
-- No incluir ROMs, NSP/XCI, actualizaciones, DLC, claves ni firmware en Git.
-- No solicitar ni almacenar claves en el repositorio; la configuración sensible permanece local en el dispositivo.
-- No mostrar "compatible" solo porque se haya reconocido el nombre o Title ID.
-- Diferenciar **detectado**, **validado**, **procesado** y **probado en ejecución**.
-- No declarar el juego funcional hasta superar una prueba real de arranque y llegar al menú principal.
-- Mantener el launcher vertical; la sesión de juego podrá usar la orientación que requiera el motor.
+## Compatibilidad: lo que falta demostrar
 
-## Motor y licencias
+El perfil upstream describe Sparking! ZERO hasta el combate tutorial contra Vegeta en **Mac**. No declara una prueba Android del juego. El perfil necesita cambios de memoria para Unreal, procesamiento de shaders inline en IoStore y correcciones NVN. El hecho de que DroidPlay tenga backend Android Vulkan no demuestra que todos esos cambios funcionen en Android para este título.
 
-El candidato técnico es nx2Arm, basado en nx2android. Antes de integrar o modificar su código se debe conservar su licencia y avisos, revisar dependencias y separar claramente el código original de Spark-Droid. No se copiará contenido de juegos.
+Por eso esta rama no marca el juego como «compatible» ni promete 60/120 FPS. La prueba decisiva será una compilación con archivos propios, instalación en el POCO F7 Ultra, arranque real, llegada al menú y prueba del tutorial.
 
-## Estado actual verificado
+## Seguridad y archivos
 
-- [x] Repositorio y submódulo nx2arm fijados a una revisión reproducible.
-- [x] Launcher vertical Spark-Droid con identidad `com.lixmodz.sparkdroid`.
-- [x] Selectores SAF para base, update, DLC y carpeta.
-- [x] Staging local con jerarquía de carpetas, límites y limpieza ante error.
-- [x] Diagnóstico estático que no se presenta como comprobación real del guest.
-- [x] Auditoría automatizada de interfaces críticas del host upstream.
-- [x] CI: `verify-upstream` correcto.
-- [x] CI: APK de la base Spark-Droid compilada.
-- [x] CI: host Android upstream compilado con `-PnoPayload` (solo smoke test, no runtime).
-- [x] Referencia de los datos recuperados del ZIP documentada en [docs/REFERENCIA_ZIP_SPARKING_ZERO.md](docs/REFERENCIA_ZIP_SPARKING_ZERO.md).
-- [ ] Migrar el host upstream completo al único paquete Spark-Droid.
-- [ ] Integrar EnvironmentSetup, GuestProcessLauncher, servicios, inspector y runner.
-- [ ] Empaquetar rootfs, toolchain, Python, .NET, loader Vulkan y bibliotecas ARM64 en el pipeline final.
-- [ ] Conectar la inspección real de base, update y DLC.
-- [ ] Portar y validar el perfil Android de Sparking! ZERO.
-- [ ] Prueba real en el POCO F7 Ultra, con evidencia de llegada al menú principal.
+- No se incluyen ROMs, NSP/XCI, NUP, updates, DLC, firmware ni claves en Git.
+- No se deben subir dumps ni claves a GitHub Actions.
+- Las claves, si el formato de entrada las requiere, deben permanecer locales.
+- Los artefactos de compilación no equivalen a una prueba de juego funcional.
 
-La ejecución CI `49351304634` terminó correctamente el 14-12-2026 sobre el commit `2b3674fa`. Sus tres trabajos (`verify-upstream`, `build` y `upstream-host-smoke`) finalizaron correctamente. El artefacto `Spark-Droid-debug` es la base del launcher; `nx2arm-upstream-host-smoke-only` es una APK upstream separada, sin payload, usada únicamente para comprobar que el host original compila. Una segunda ejecución del mismo commit (`49351320056`) tuvo un fallo transitorio al resolver el plugin Kotlin Compose durante el smoke test upstream, aunque la verificación de fuentes y el build Spark-Droid sí pasaron. Ninguno de esos artefactos demuestra que Sparking! ZERO arranque en Android.
+## Compilar la base del launcher
+
+La CI verifica el submódulo y el perfil y compila el launcher Spark-Droid por separado. Eso valida la app de interfaz, no el runtime completo ni el juego.
+
+```bash
+git clone --recurse-submodules -b migration/comt-deluxe-droidplay-sparking-zero https://github.com/Lixmodz/Spark-Droid.git
+cd Spark-Droid
+python3 scripts/verify_droidplay_contract.py
+```
+
+Para preparar el motor con archivos propios, el wrapper acepta un archivo NUP, archivos NSP/XCI individuales (resuelve su carpeta contenedora) o una carpeta con los paquetes y actualizaciones; para NSP/XCI se pasan las claves propias mediante --keys. También admite carpetas dump extraídas y ofrece --check para revisar dependencias. Si el perfil requiere descifrado Oodle con el teléfono, se puede usar --serial <ADB>; esto instala el helper separado org.nxnative.android, sin reemplazar Spark-Droid. También admite una carpeta dump extraída. Consulta [docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md](docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md). La compilación del motor requiere un host Linux x86_64 con las dependencias Android/NDK, .NET y Python que comprueba DroidPlay Core.
+
+## Rama de migración
+
+`migration/comt-deluxe-droidplay-sparking-zero` es una rama de trabajo independiente. No modifica `main`, no fusiona el PR anterior y no elimina la rama nx2arm existente en el historial.

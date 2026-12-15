@@ -1,0 +1,34 @@
+{
+  "project": "Spark-Droid",
+  "game": {
+    "name": "DRAGON BALL: Sparking! ZERO",
+    "title_id": "010035F022078000",
+    "target_update": "2.0.76",
+    "target_update_version": 327680,
+    "upstream_profile": "dm/games/010035F022078000",
+    "profile_status": "mac-tested; android-unverified",
+    "android_test_report_note": "The upstream profile documents play through the tutorial battle on Mac only. It does not establish Android compatibility."
+  },
+  "android": {
+    "abi": "arm64-v8a",
+    "graphics_api": "Vulkan",
+    "test_device": "POCO F7 Ultra",
+    "test_gpu": "Qualcomm Adreno 830",
+    "runtime_status": "not-yet-integrated-into-spark-launcher"
+  },
+  "upstream": {
+    "repository": "https://github.com/enjoyerofslop/droidplay-core",
+    "commit": "f9c4792d9a86ba67381562739c069f40d037943f",
+    "integration": "git submodule at vendor/droidplay-core"
+  },
+  "build": {
+    "entrypoint": "vendor/droidplay-core/scripts/build_android_from_nsp.py",
+    "host_platform": "Linux x86_64",
+    "requires_user_owned_game_files": true
+  },
+  "legal": {
+    "bring_your_own_game": true,
+    "bring_your_own_keys_for_nsp_xci": true,
+    "never_commit_game_dumps_or_keys": true
+  }
+}

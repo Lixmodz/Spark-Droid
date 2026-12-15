@@ -7,5 +7,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- DroidPlay Core NativeActivity: Spark-Droid remains the portrait launcher. -->
+        <activity
+            android:name="android.app.NativeActivity"
+            android:label="Sparking! ZERO"
+            android:exported="false"
+            android:process=":game"
+            android:taskAffinity="com.lixmodz.sparkdroid.game"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/SparkGameTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="nxloader" />
+        </activity>
     </application>
 </manifest>
