@@ -40,7 +40,7 @@ object PreparedPackageInstaller {
             ZipInputStream(BufferedInputStream(input)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val normalized = entry.name.replace('\\\\', '/')
+                    val normalized = entry.name.replace('\\', '/')
                     if (normalized.startsWith("/") || normalized.split('/').any { it == ".." || it == "." }) {
                         throw IllegalStateException("El ZIP contiene una ruta no permitida: ${entry.name}")
                     }
