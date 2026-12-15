@@ -25,17 +25,21 @@ Que exista el backend Android no demuestra que el perfil específico de Sparking
 
 ## Estado de la migración del launcher
 
-Esta rama cambia la referencia del submódulo a DroidPlay Core y conserva el proyecto Android Spark-Droid. El selector de juego base y el explorador de carpetas ya admiten `.nup`; los selectores separados de actualización y DLC siguen limitados a NSP/XCI. El staging solo copia el contenedor sin modificarlo: no extrae, no convierte a ExeFS/RomFS y no compila el juego.
+Esta rama conserva el launcher propio de Spark-Droid, el paquete `com.lixmodz.sparkdroid` y la actividad principal vertical. La actividad nativa del motor se declara en proceso separado y horizontal, con `android.app.lib_name=nxloader`; el launcher pasa el Title ID `010035F022078000` al loader. No se instala ni se sustituye la interfaz por el launcher genérico upstream.
 
-La inspección del código upstream confirma el puente que falta: el APK del motor incluye un `NativeActivity` (`GameActivity`) que carga `libnxloader.so`; el loader lee el extra de Intent `game` (Title ID de 16 dígitos) y abre `libdmhost_<Title ID>.so`. El host Android espera los archivos del juego bajo el directorio externo privado de la app, en `games/<Title ID>/`, y escribe `log.txt` y `env.txt` allí. La integración debe añadir esa actividad nativa y sus bibliotecas al paquete `com.lixmodz.sparkdroid`, conservar `MainActivity` como launcher vertical y pasar el Title ID validado al iniciar `GameActivity`. No basta con copiar el APK genérico upstream, porque su manifiesto y su actividad Launcher pertenecen al paquete `org.nxnative.android`.
+El builder upstream real acepta `.nup` directamente y no requiere `prod.keys` para ese formato. El wrapper de Spark-Droid fija el Title ID y la versión `v327680` (2.0.76), ejecuta DroidPlay Core con `--no-push`, recoge el host y el loader desde las rutas reales de la biblioteca DroidPlay y prepara un ZIP local con:
+- `code/`: módulos reescritos para Android;
+- `RomFS.img` o `RomFS/`;
+- `font/`, `spv/` y `aoc/` cuando el builder los haya generado;
+- `game.json`, `defaults.txt` y los metadatos de identificación.
 
-La rama ya declara una `android.app.NativeActivity` en proceso separado `:game`, en horizontal, con `android.app.lib_name=nxloader`. Gradle incluye `app/src/main/jniLibs` como origen de bibliotecas nativas. El launcher conserva su actividad principal vertical y añade una comprobación de presencia de `libnxloader.so` y `libdmhost_010035F022078000.so`; solo intenta abrir NativeActivity cuando ambas están empaquetadas. La actividad pasa el extra `game=010035F022078000`, que el loader upstream espera.
+El ZIP incluye `spark-droid-package.json`, con Title ID y versión. El paquete se crea en el equipo de compilación y no se sube al repositorio ni a CI. El wrapper compila además el APK propio de Spark-Droid con las bibliotecas ARM64 en `app/src/main/jniLibs/arm64-v8a/`.
 
-Esto prepara el punto de entrada, pero **no incorpora todavía los binarios**: deben generarse con el builder de DroidPlay Core en un host Linux x86_64 y colocarse en `app/src/main/jniLibs/arm64-v8a/` antes de que el APK pueda arrancar el host. Tampoco se ha implementado aún el traspaso del staging a `Android/data/com.lixmodz.sparkdroid/files/games/010035F022078000/`; el host necesita allí el árbol de módulos reescritos y RomFS. Por eso el botón sigue fallando de forma segura cuando faltan las bibliotecas, y aunque estén presentes todavía hará falta preparar el contenido.
+En Android, Spark-Droid ya ofrece **Importar paquete preparado para Android (.zip)**. El importador extrae en un directorio temporal, rechaza rutas ZIP inseguras, comprueba el Title ID y la versión exactos, verifica `code/main.fixups.tsv`, `game.json` y RomFS, y solo entonces activa el contenido bajo `Android/data/com.lixmodz.sparkdroid/files/games/010035F022078000/`. Si falla la validación, no sustituye los datos instalados.
 
-El launcher aún no está conectado al ciclo de vida del host DroidPlay: los selectores y el staging no deben confundirse con una importación/compilación real. El botón de ejecución debe permanecer bloqueado hasta integrar el inspector, la preparación y el arranque real.
+El selector y la copia local de NSP/XCI/NUP siguen siendo funciones de staging; no deben confundirse con el procesamiento del juego. El procesamiento del NUP se realiza en el equipo de compilación. El botón de inicio también comprueba que estén presentes las bibliotecas nativas y los datos preparados antes de abrir NativeActivity.
 
-No se debe reemplazar la interfaz Spark-Droid por la interfaz genérica upstream. La integración final deberá conservar el paquete `com.lixmodz.sparkdroid`, el launcher vertical y su biblioteca propia, conectando los servicios del motor por debajo.
+**Límites actuales:** todavía no se ha ejecutado el builder con el NUP propio del usuario en un host compatible; por tanto, no existe aún un ZIP real comprobado ni un APK de runtime probado. La presencia de un perfil upstream tampoco garantiza que este juego arranque en Android. Además, el builder puede necesitar datos de shaders/Oodle que requieren pasos adicionales descritos por upstream; si el proceso falla, se deben conservar y revisar sus logs en vez de dar por terminada la compilación.
 
 ## Plan de validación obligatorio
 
@@ -60,24 +64,14 @@ No se deben prometer 60 ni 120 FPS. Los valores del perfil provienen de las prue
 
 ## Compilación fijada para Sparking! ZERO 2.0.76
 
-Se añadió `scripts/build_spark_droid_android.py`. El wrapper:
-- fija el Title ID `010035F022078000`;
-- fija el paquete upstream `v327680`, referencia del perfil para 2.0.76;
-- solo acepta un contenedor `.nup` como archivo o una carpeta de paquetes;
-- exige que el usuario proporcione sus propios archivos y `prod.keys` en la máquina de compilación;
-- ejecuta el builder upstream con `--no-push`, usa un directorio de datos aislado y copia las dos bibliotecas ARM64 a `app/src/main/jniLibs/arm64-v8a/`;
-- compila Spark-Droid con Gradle y copia el APK de depuración a la carpeta de salida.
-
-Ejemplo (Linux x86_64, desde el repositorio Spark-Droid):
+El wrapper es `scripts/build_spark_droid_android.py`. Ejemplo para un host Linux x86_64 con DroidPlay Core y Android SDK ya preparados:
 
 ```bash
 python3 scripts/build_spark_droid_android.py \
   --core ./vendor/droidplay-core \
   --input /ruta/a/tu-dump.nup \
-  --keys /ruta/privada/prod.keys \
   --sdk "$ANDROID_HOME"
 ```
 
-El wrapper **no** sube el dump ni las claves. El builder upstream debe confirmar que el contenido corresponde al Title ID y a `v327680`; si esa versión no está presente, la compilación debe detenerse.
+No se pasa `--keys` al usar un NUP. El archivo `prod.keys` solo se necesita si se prepara otro tipo de dump cifrado compatible con el builder upstream. El wrapper genera dos archivos locales en `build/spark-droid-runtime/`: `Spark-Droid-2.0.76-runtime.apk` y `Spark-Droid-Sparking-Zero-2.0.76-data.zip`. Instala la APK y luego importa el ZIP desde el launcher.
 
-**Límite pendiente:** el wrapper prepara e incorpora las bibliotecas nativas, pero todavía no instala el árbol de datos generado por el builder en el directorio privado de Spark-Droid. Por ello, el APK resultante no debe considerarse todavía una versión jugable. Falta el importador del paquete de datos y la comprobación real del menú principal en el POCO F7 Ultra.
