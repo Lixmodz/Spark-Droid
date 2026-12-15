@@ -11,69 +11,75 @@ El commit fijado de DroidPlay Core contiene un perfil específico para el Title 
 - Ajuste NVN para evitar un bloqueo en la cola GPU.
 - Perfil de referencia para la versión 2.0.76 (v327680).
 
-El informe del perfil documenta el arranque y el combate tutorial contra Vegeta en **Mac**. No documenta una ejecución Android de este juego. El perfil no debe etiquetarse como compatible Android hasta realizar la prueba en un teléfono.
+El informe del perfil documenta el arranque y el combate tutorial contra Vegeta en Mac. No documenta una ejecución Android de este juego. El perfil no debe etiquetarse como compatible Android hasta realizar la prueba en un teléfono.
 
-## Qué ofrece el backend Android
+## Entradas aceptadas: mismo flujo que ComT-Deluxe
 
-DroidPlay Core sí contiene backend Android Vulkan, loader nativo, empaquetador APK y herramientas de traducción de shaders. Su builder es:
+El builder upstream es `vendor/droidplay-core/scripts/build_android_from_nsp.py`. Su interfaz real acepta:
 
-`vendor/droidplay-core/scripts/build_android_from_nsp.py`
+- **Carpeta con NSP/XCI**: incluye el juego base y la actualización requerida. Se necesitan las `prod.keys` propias mediante `--keys`.
+- **Archivo NUP**: se procesa directamente y no requiere `prod.keys`.
+- **Carpeta dump extraída**: no requiere claves.
 
-El pipeline reutiliza extracción, reescritura de módulos, compilación del host ARM64, shaders SPIR-V y empaquetado. Acepta una carpeta NSP/XCI o un contenedor `.nup` como entrada; el NUP se procesa en el host de compilación, no se convierte dentro del launcher Android. Requiere un host de compilación Linux x86_64 y las dependencias enumeradas por `--check` (Python, .NET, Android SDK/NDK, CMake y herramientas nativas).
+El wrapper de Spark-Droid ya fue adaptado para aceptar el archivo NUP o la carpeta que contiene NSP/XCI/dump. No se acepta un NSP/XCI individual como argumento: selecciona la carpeta que contiene los paquetes, igual que el builder upstream.
 
-Que exista el backend Android no demuestra que el perfil específico de Sparking! ZERO ya esté validado en Android. Se deben revisar especialmente el tamaño de memoria reservado, el reemplazo del asignador Unreal, los shaders inline y el comportamiento de la cola NVN.
+El wrapper llama al CLI real con la entrada posicional, `--title-id 010035F022078000`, `--package v327680`, `--no-push` y `--progress json`. Las claves solo se pasan cuando la entrada no es un NUP. La compilación se ejecuta en un host Linux x86_64 compatible con las dependencias upstream; el launcher Android no descifra ni convierte los paquetes.
 
-## Estado de la migración del launcher
+## Perfil y versión
 
-Esta rama conserva el launcher propio de Spark-Droid, el paquete `com.lixmodz.sparkdroid` y la actividad principal vertical. La actividad nativa del motor se declara en proceso separado y horizontal, con `android.app.lib_name=nxloader`; el launcher pasa el Title ID `010035F022078000` al loader. No se instala ni se sustituye la interfaz por el launcher genérico upstream.
+El perfil fijado es 2.0.76 (v327680). La carpeta de entrada debe contener esa versión, ya sea como actualización aplicada al juego base o como paquete NUP compatible. El builder informa si no encuentra la versión solicitada. No se debe cambiar automáticamente a otra versión sin comprobar el perfil correspondiente.
 
-El builder upstream real acepta `.nup` directamente y no requiere `prod.keys` para ese formato. El wrapper de Spark-Droid fija el Title ID y la versión `v327680` (2.0.76), ejecuta DroidPlay Core con `--no-push`, recoge el host y el loader desde las rutas reales de la biblioteca DroidPlay y prepara un ZIP local con:
-- `code/`: módulos reescritos para Android;
-- `RomFS.img` o `RomFS/`;
-- `font/`, `spv/` y `aoc/` cuando el builder los haya generado;
-- `game.json`, `defaults.txt` y los metadatos de identificación.
+## Qué produce el wrapper
 
-El ZIP incluye `spark-droid-package.json`, con Title ID y versión. El paquete se crea en el equipo de compilación y no se sube al repositorio ni a CI. El wrapper compila además el APK propio de Spark-Droid con las bibliotecas ARM64 en `app/src/main/jniLibs/arm64-v8a/`.
+1. Ejecuta el builder de DroidPlay Core sin instalar ni reemplazar el launcher genérico upstream.
+2. Recoge el host ARM64, loader y bibliotecas Vulkan auxiliares de la biblioteca local de DroidPlay.
+3. Recoge el código reescrito, RomFS, fuentes, shaders SPIR-V y contenido adicional disponible.
+4. Crea `Spark-Droid-Sparking-Zero-2.0.76-data.zip`, con manifiesto, `game.json` y `defaults.txt`.
+5. Compila la APK propia de Spark-Droid.
 
-En Android, Spark-Droid ya ofrece **Importar paquete preparado para Android (.zip)**. El importador extrae en un directorio temporal, rechaza rutas ZIP inseguras, comprueba el Title ID y la versión exactos, verifica `code/main.fixups.tsv`, `game.json` y RomFS, y solo entonces activa el contenido bajo `Android/data/com.lixmodz.sparkdroid/files/games/010035F022078000/`. Si falla la validación, no sustituye los datos instalados.
+El ZIP se importa desde la opción **Importar paquete preparado para Android (.zip)** del launcher. El importador valida Title ID, versión, código y RomFS antes de activar los datos.
 
-El selector y la copia local de NSP/XCI/NUP siguen siendo funciones de staging; no deben confundirse con el procesamiento del juego. El procesamiento del NUP se realiza en el equipo de compilación. El botón de inicio también comprueba que estén presentes las bibliotecas nativas y los datos preparados antes de abrir NativeActivity.
+## Requisitos y límites
 
-**Límites actuales:** todavía no se ha ejecutado el builder con el NUP propio del usuario en un host compatible; por tanto, no existe aún un ZIP real comprobado ni un APK de runtime probado. La presencia de un perfil upstream tampoco garantiza que este juego arranque en Android. Además, el builder puede necesitar datos de shaders/Oodle que requieren pasos adicionales descritos por upstream; si el proceso falla, se deben conservar y revisar sus logs en vez de dar por terminada la compilación.
+- Host de compilación Linux x86_64 con Python y módulos requeridos, .NET SDK 10, Android SDK/NDK, CMake y herramientas descritas por DroidPlay Core.
+- NSP/XCI cifrados requieren las claves locales propias. No se copian al APK, ZIP ni repositorio.
+- Los archivos del juego, actualizaciones, DLC, firmware y claves no se suben a GitHub ni a Actions.
+- Los paquetes muy grandes necesitan espacio suficiente en el host y en el POCO.
+- La decodificación de shaders Oodle puede requerir pasos adicionales del pipeline upstream. El wrapper no debe declarar terminado el proceso si el builder se detiene por esa etapa.
+- La existencia del backend Vulkan y del perfil no demuestra que Sparking! ZERO arranque en Android. La prueba decisiva sigue siendo alcanzar el menú principal y validar el tutorial en el POCO F7 Ultra.
 
-## Plan de validación obligatorio
+## Estado de validación
 
-1. Verificar el submódulo y el perfil exacto con `python3 scripts/verify_droidplay_contract.py`.
-2. Ejecutar `build_android_from_nsp.py --check` en un host compatible.
-3. Preparar únicamente archivos propios del usuario; no subir NSP/XCI, NUP, DLC ni claves al repositorio o a CI.
-4. Compilar el perfil y revisar todos los eventos de progreso y logs, sin declarar éxito por la mera creación del APK.
-5. Instalar en el POCO F7 Ultra y comprobar que abre, muestra el menú principal y permite completar el tutorial.
-6. Registrar versión exacta, GPU/driver, temperatura, memoria, FPS, errores y resultado de cada prueba.
+- Perfil de Sparking! ZERO encontrado: sí.
+- Backend Android Vulkan en DroidPlay Core: sí.
+- Wrapper con entradas NUP y carpetas NSP/XCI/dump: implementado en la rama de migración.
+- Ejecución real del wrapper con paquetes propios: pendiente.
+- APK runtime compilada con bibliotecas del juego: pendiente de esa ejecución.
+- Juego probado en el POCO F7 Ultra: pendiente.
 
-## Resultado que se puede afirmar hoy
+No se deben prometer 60 ni 120 FPS. Los datos de rendimiento del perfil proceden de pruebas Mac, no de un benchmark Android.
 
-- Perfil del juego encontrado: **sí**.
-- Código de backend Android Vulkan: **sí**.
-- Perfil Sparking! ZERO probado en Android: **no demostrado**.
-- Selector y staging de NUP en Spark-Droid: **admitido como copia local, sin conversión**.
-- Launcher Spark-Droid ya integrado con el host: **pendiente**.
-- Juego funcional en el POCO F7 Ultra: **pendiente de prueba real**.
+## Compilación
 
-No se deben prometer 60 ni 120 FPS. Los valores del perfil provienen de las pruebas Mac, no de un benchmark Android.
-
-
-## Compilación fijada para Sparking! ZERO 2.0.76
-
-El wrapper es `scripts/build_spark_droid_android.py`. Ejemplo para un host Linux x86_64 con DroidPlay Core y Android SDK ya preparados:
+Para un NUP:
 
 ```bash
 python3 scripts/build_spark_droid_android.py \
   --core ./vendor/droidplay-core \
-  --input /ruta/a/tu-dump.nup \
+  --input /ruta/a/tu-juego.nup \
   --sdk "$ANDROID_HOME"
 ```
 
-No se pasa `--keys` al usar un NUP. Si el juego requiere descifrar shaders Oodle que no están ya preparados en el host, se puede conectar un Android con depuración USB y ejecutar con `--serial NUMERO_DE_DISPOSITIVO`. **Ese modo instala temporalmente la app upstream `org.nxnative.android` como herramienta auxiliar y copia allí los datos para poder extraerlos**; no reemplaza Spark-Droid, pero deja esa app auxiliar instalada. El wrapper extrae los datos y crea el ZIP para el launcher propio.
+Para NSP/XCI, pasa la carpeta que contiene los paquetes y tus propias claves:
 
-El wrapper genera dos archivos locales en `build/spark-droid-runtime/`: `Spark-Droid-2.0.76-runtime.apk` y `Spark-Droid-Sparking-Zero-2.0.76-data.zip`. Instala la APK y luego importa el ZIP desde el launcher. La compilación y la exportación aún deben probarse con el NUP propio; no se considera funcional hasta que el juego abra el menú principal en el POCO.
+```bash
+python3 scripts/build_spark_droid_android.py \
+  --core ./vendor/droidplay-core \
+  --input /ruta/a/la/carpeta-del-juego \
+  --keys /ruta/privada/prod.keys \
+  --sdk "$ANDROID_HOME"
+```
 
+Para un dump ya extraído, pasa la carpeta del dump sin `--keys`.
+
+El resultado se guarda localmente en `build/spark-droid-runtime/`. La compilación real debe revisarse y probarse; la mera existencia de la APK no certifica compatibilidad.
