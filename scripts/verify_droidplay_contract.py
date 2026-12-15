@@ -71,7 +71,7 @@ require("private fun launchNativeGame()" in main and 'putExtra("game", TITLE_ID)
 require('libadrenotools.so' in main and 'libhook_impl.so' in main and 'libmain_hook.so' in main,
         "launcher inspecciona y exige bibliotecas auxiliares Vulkan antes de iniciar")
 
-require("El teléfono no descifra ni convierte el NUP por sí mismo" in main, "la UI aclara que el NUP se procesa en el host de compilación")
+require("no descifra ni convierte los paquetes" in main, "la UI aclara que los paquetes se procesan en el host de compilación")
 require("API ${Build.VERSION.SDK_INT}" in preflight, "diagnóstico muestra el número real de Android API")
 require("aún pendiente" in main or "todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
         "launcher no presenta la integración como terminada")
