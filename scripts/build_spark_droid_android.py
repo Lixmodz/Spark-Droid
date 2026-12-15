@@ -72,6 +72,27 @@ def resolve_input(source: Path, keys: Path | None) -> tuple[Path, str]:
     raise ValueError("No encontré NSP/XCI/NUP ni carpetas de un dump extraído.")
 
 
+def make_builder_command(builder: Path, source: Path, input_kind: str, keys: Path | None,
+                         sdk: Path | None, serial: str | None) -> list[str]:
+    command = [
+        sys.executable, str(builder), str(source),
+        "--title-id", TITLE_ID,
+        "--package", PACKAGE_VERSION,
+        "--progress", "json",
+    ]
+    if serial:
+        # DroidPlay Core uses the connected Android device to decode Unreal/Oodle data.
+        # In this mode upstream installs its helper app separately from Spark-Droid.
+        command += ["--serial", serial]
+    else:
+        command += ["--no-push"]
+    if keys and input_kind == "packages":
+        command += ["--keys", str(keys)]
+    if sdk:
+        command += ["--sdk", str(sdk.expanduser().resolve())]
+    return command
+
+
 def add_tree(archive: zipfile.ZipFile, source: Path, arc_prefix: str) -> None:
     if not source.is_dir():
         raise RuntimeError(f"Falta la carpeta requerida: {source}")
@@ -148,6 +169,7 @@ def main() -> int:
     ap.add_argument("--input", type=Path, help="archivo NSP/XCI/NUP o carpeta de paquetes/dump")
     ap.add_argument("--keys", type=Path, help="prod.keys propia; solo se usa para NSP/XCI")
     ap.add_argument("--sdk", type=Path, help="Android SDK")
+    ap.add_argument("--serial", help="serial ADB del teléfono; activa el descifrado Oodle asistido por Android y la instalación del helper DroidPlay")
     ap.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     ap.add_argument("--output", type=Path, default=Path("build/spark-droid-runtime"))
     ap.add_argument("--package", default=PACKAGE_VERSION, help="versión exacta del perfil (v327680)")
@@ -193,17 +215,9 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     Path(env["XDG_DATA_HOME"]).mkdir(parents=True, exist_ok=True)
 
-    command = [
-        sys.executable, str(builder), str(source),
-        "--title-id", TITLE_ID,
-        "--package", PACKAGE_VERSION,
-        "--no-push",
-        "--progress", "json",
-    ]
-    if keys and input_kind == "packages":
-        command += ["--keys", str(keys)]
-    if a.sdk:
-        command += ["--sdk", str(a.sdk.expanduser().resolve())]
+    command = make_builder_command(
+        builder, source, input_kind, keys, a.sdk, a.serial
+    )
     run(command, cwd=core, env=env)
 
     data_root = Path(env["XDG_DATA_HOME"]) / "nxnative" / "android"
