@@ -17,4 +17,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    // Native DroidPlay libraries are supplied by the per-game Linux/NDK build.
+    // Expected: app/src/main/jniLibs/arm64-v8a/libnxloader.so,
+    // libdmhost_010035F022078000.so and optional Vulkan driver helper libraries.
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir("src/main/jniLibs")
+        }
+    }
 }
