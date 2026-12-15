@@ -61,6 +61,15 @@ stager = (ROOT / "app" / "src" / "main" / "java" / "com" / "lixmodz" / "sparkdro
 preflight = (ROOT / "app" / "src" / "main" / "java" / "com" / "lixmodz" / "sparkdroid" / "RuntimePreflight.kt").read_text(encoding="utf-8")
 require('"nup"' in main and '"nup"' in stager, "NUP admitido como paquete base y al explorar carpetas")
 require("UPDATE_DLC_EXTENSIONS" in main, "NUP separado de selectores de update/DLC")
+manifest = (ROOT / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+gradle = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+require('android:name="android.app.NativeActivity"' in manifest, "NativeActivity Android declarada")
+require('android:name="android.app.lib_name" android:value="nxloader"' in manifest, "NativeActivity carga libnxloader")
+require('android:process=":game"' in manifest and 'android:screenOrientation="sensorLandscape"' in manifest, "host aislado en proceso horizontal")
+require('jniLibs.srcDir("src/main/jniLibs")' in gradle, "Gradle incluye bibliotecas ARM64 del motor")
+require("private fun launchNativeGame()" in main and 'putExtra("game", TITLE_ID)' in main, "launcher pasa Title ID al loader nativo")
+require("if (!loader.isFile || !host.isFile)" in main, "arranque bloqueado si faltan bibliotecas nativas")
+
 require("no lo procesa ni lo convierte" in main, "la UI no afirma que NUP ya se convierta")
 require("API ${Build.VERSION.SDK_INT}" in preflight, "diagnóstico muestra el número real de Android API")
 require("todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
