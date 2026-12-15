@@ -74,4 +74,13 @@ require("no lo procesa ni lo convierte" in main, "la UI no afirma que NUP ya se 
 require("API ${Build.VERSION.SDK_INT}" in preflight, "diagnóstico muestra el número real de Android API")
 require("todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
         "launcher no presenta la integración como terminada")
-print("PASS: fuente Android y perfil encontrados. Esto NO certifica que Sparking! ZERO funcione en Android.")
+
+wrapper = (ROOT / "scripts" / "build_spark_droid_android.py").read_text(encoding="utf-8")
+require('TITLE_ID = "010035F022078000"' in wrapper, "wrapper fija exclusivamente Sparking! ZERO")
+require('PACKAGE_VERSION = "v327680"' in wrapper, "wrapper fija exclusivamente el paquete 2.0.76")
+require('"--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"' in wrapper,
+        "builder se ejecuta con Title ID y versión exactos, sin instalar launcher genérico")
+require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper, "wrapper exige host y loader ARM64")
+require("prod.keys" in wrapper and "no sube" not in wrapper.lower(), "wrapper requiere claves locales sin codificarlas en el repositorio")
+
+print("PASS: contrato y wrapper 2.0.76 verificados. Esto NO certifica que Sparking! ZERO funcione en Android.")
