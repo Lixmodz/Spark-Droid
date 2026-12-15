@@ -67,9 +67,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_VERSION="$(dotnet --list-sdks | awk '$1 ~ /^10\\./ { print $1 }' | sort -V | tail -n 1)"
+          SDK_VERSION="$(dotnet --list-sdks | awk '$1 ~ /^10[.]/ { print $1 }' | sort -V | tail -n 1)"
           test -n "$SDK_VERSION"
-          printf '{ "sdk": { "version": "%s", "rollForward": "latestPatch" } }\\n' "$SDK_VERSION" > global.json
+          printf '{ "sdk": { "version": "%s", "rollForward": "latestPatch" } }\n' "$SDK_VERSION" > global.json
           dotnet --version
       - name: Run the upstream dependency check (no game files)
         shell: bash
