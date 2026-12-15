@@ -32,7 +32,8 @@ class MainActivity : Activity() {
         private const val PREFS = "spark_droid_selection"
         private const val TITLE_ID = "010035F022078000"
         private const val VERSION = "2.0.76"
-        private val GAME_EXTENSIONS = setOf("nsp", "xci")
+        private val GAME_EXTENSIONS = setOf("nsp", "xci", "nup")
+        private val UPDATE_DLC_EXTENSIONS = setOf("nsp", "xci")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,11 +60,12 @@ class MainActivity : Activity() {
         body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
         body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
         body.addView(card("COMPATIBILIDAD", "Perfil DroidPlay Core específico encontrado. El perfil reporta pruebas en Mac hasta el tutorial; Sparking! ZERO en Android aún no está verificado. La prueba en este dispositivo será experimental."))
+        body.addView(card("FORMATO NUP", "DroidPlay Core admite un contenedor .nup que puede reunir juego base, actualización y DLC. Selecciónalo como paquete base; no añadas por separado los mismos contenidos. Esta app solo lo copia por ahora: aún no lo procesa ni lo convierte."))
         status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
         body.addView(status)
         body.addView(section("ARCHIVOS DEL JUEGO"))
         baseLabel = label("Juego base: no seleccionado", 14, Color.LTGRAY); body.addView(baseLabel)
-        body.addView(button("Seleccionar NSP / XCI base") { pick(BASE) })
+        body.addView(button("Seleccionar base NSP / XCI / NUP") { pick(BASE) })
         updateLabel = label("Actualización: no seleccionada", 14, Color.LTGRAY); body.addView(updateLabel)
         body.addView(button("Seleccionar actualización") { pick(UPDATE) })
         dlcLabel = label("DLC: ninguno seleccionado", 14, Color.LTGRAY); body.addView(dlcLabel)
@@ -145,22 +147,23 @@ class MainActivity : Activity() {
                 }
                 base = uri
                 addLog("Base seleccionada: " + name(uri))
+                if (extension(uri) == "nup") addLog("NUP reconocido como contenedor único. La copia local no lo convierte; falta ejecutar el builder de DroidPlay Core en un host compatible.")
             }
             UPDATE -> {
                 val uri = selected.first()
-                if (!hasSupportedExtension(uri)) {
-                    addLog("Formato no admitido para la actualización: " + name(uri) + ". Usa NSP o XCI.")
+                if (extension(uri) !in UPDATE_DLC_EXTENSIONS) {
+                    addLog("Formato no admitido para la actualización: " + name(uri) + ". Usa NSP o XCI; NUP se selecciona como paquete base.")
                     return
                 }
                 update = uri
                 addLog("Actualización seleccionada: " + name(uri))
             }
             DLC -> {
-                val accepted = selected.filter { hasSupportedExtension(it) }
+                val accepted = selected.filter { extension(it) in UPDATE_DLC_EXTENSIONS }
                 val rejected = selected.size - accepted.size
                 accepted.forEach { if (!dlcs.contains(it)) dlcs.add(it) }
                 addLog("DLC añadidos: " + accepted.size + ". Total: " + dlcs.size + ".")
-                if (rejected > 0) addLog(rejected.toString() + " archivo(s) omitido(s): formato distinto de NSP/XCI.")
+                if (rejected > 0) addLog(rejected.toString() + " archivo(s) omitido(s): formato distinto de NSP/XCI; NUP solo se admite como paquete base.")
             }
             FOLDER -> {
                 gameFolder = selected.first()
@@ -186,14 +189,14 @@ class MainActivity : Activity() {
     private fun validate() {
         if (base == null && gameFolder == null) {
             status.text = "Estado: falta el juego base o su carpeta"
-            addLog("Validación: selecciona el archivo base NSP/XCI o una carpeta que contenga el juego.")
+            addLog("Validación: selecciona el archivo base NSP/XCI/NUP o una carpeta que contenga el juego.")
             return
         }
         if (base != null && !hasSupportedExtension(base!!)) {
             status.text = "Estado: formato de base no admitido"
             return
         }
-        if (update != null && !hasSupportedExtension(update!!)) {
+        if (update != null && extension(update!!) !in UPDATE_DLC_EXTENSIONS) {
             status.text = "Estado: formato de actualización no admitido"
             return
         }
@@ -214,13 +217,13 @@ class MainActivity : Activity() {
         }
         if (selectedFiles.isEmpty() && gameFolder == null) {
             AlertDialog.Builder(this).setTitle("Falta el juego")
-                .setMessage("Selecciona un archivo NSP/XCI o una carpeta que contenga archivos NSP/XCI.")
+                .setMessage("Selecciona un archivo NSP/XCI/NUP o una carpeta que contenga archivos compatibles.")
                 .setPositiveButton("Aceptar", null).show()
             return
         }
 
         status.text = "Estado: examinando archivos seleccionados…"
-        addLog("Buscando archivos NSP/XCI en la selección. No se modifica el contenido original.")
+        addLog("Buscando archivos NSP/XCI/NUP en la selección. No se modifica el contenido original.")
         Thread {
             try {
                 val folderFiles = gameFolder?.let {
@@ -230,7 +233,7 @@ class MainActivity : Activity() {
                 val uniqueFolderFiles = folderFiles.filter { it.uri.toString() !in knownUris }
                 val allFiles = selectedFiles + uniqueFolderFiles
                 if (allFiles.isEmpty()) throw IllegalStateException(
-                    "No se encontraron archivos NSP/XCI en la selección."
+                    "No se encontraron archivos NSP/XCI/NUP en la selección."
                 )
                 val total = GameFileStager.estimateBytes(this, allFiles) ?: -1L
                 runOnUiThread { confirmLocalCopy(allFiles, total, uniqueFolderFiles.size) }
@@ -251,7 +254,7 @@ class MainActivity : Activity() {
         val amount = if (total >= 0L) String.format(
             java.util.Locale.US, "%.2f GB", total / (1024.0 * 1024.0 * 1024.0)
         ) else "tamaño no disponible"
-        val message = "Se copiarán ${files.size} archivo(s) NSP/XCI (incluidos ${folderCount} encontrados " +
+        val message = "Se copiarán ${files.size} archivo(s) NSP/XCI/NUP (incluidos ${folderCount} encontrados " +
             "dentro de la carpeta). Se creará una segunda copia privada de aproximadamente $amount. " +
             "No se combinan, convierten ni validan los archivos. ¿Continuar?"
         AlertDialog.Builder(this).setTitle("Preparar archivos localmente")
@@ -288,6 +291,7 @@ class MainActivity : Activity() {
                     status.text = "Estado: copia local preparada; contenido sin verificar"
                     addLog("Copia local creada: " + folder.absolutePath)
                     addLog("La copia es solo staging; todavía no hay inspector ni motor integrado.")
+                    if (files.any { extension(it.uri) == "nup" }) addLog("Se copió un NUP sin modificar. No se extrajo ni se convirtió a ExeFS/RomFS; esa etapa depende del pipeline DroidPlay Core aún no conectado.")
                 }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -331,10 +335,9 @@ class MainActivity : Activity() {
         folderLabel.text = "Carpeta del juego: " + (gameFolder?.toString() ?: "no seleccionada")
     }
 
-    private fun hasSupportedExtension(uri: Uri): Boolean {
-        val ext = name(uri).substringAfterLast('.', "").lowercase()
-        return ext in GAME_EXTENSIONS
-    }
+    private fun extension(uri: Uri): String = name(uri).substringAfterLast('.', "").lowercase()
+
+    private fun hasSupportedExtension(uri: Uri): Boolean = extension(uri) in GAME_EXTENSIONS
 
     private fun describe(uri: Uri): String {
         val size = sizeBytes(uri)
