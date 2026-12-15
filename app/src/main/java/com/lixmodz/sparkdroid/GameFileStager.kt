@@ -17,12 +17,12 @@ object GameFileStager {
         val relativePath: String = name
     )
 
-    private val supportedExtensions = setOf("nsp", "xci")
+    private val supportedExtensions = setOf("nsp", "xci", "nup")
     private const val MAX_FOLDER_FILES = 500
     private const val MAX_FOLDER_DEPTH = 16
 
     /**
-     * Recursively lists NSP/XCI documents from a SAF tree while retaining their relative folder path.
+     * Recursively lists NSP/XCI/NUP documents from a SAF tree while retaining their relative folder path.
      * Limits protect against unexpectedly huge trees and provider loops.
      */
     fun collectFolderFiles(context: Context, treeUri: Uri): List<StagedFile> {
