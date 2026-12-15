@@ -57,7 +57,7 @@ cd Spark-Droid
 python3 scripts/verify_droidplay_contract.py
 ```
 
-Para preparar el motor con archivos propios, el wrapper acepta un archivo NUP o una carpeta que contenga NSP/XCI, actualizaciones y DLC; para NSP/XCI se pasan las claves propias mediante --keys. También admite una carpeta dump extraída. Consulta [docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md](docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md). La compilación del motor requiere un host Linux x86_64 con las dependencias Android/NDK, .NET y Python que comprueba DroidPlay Core.
+Para preparar el motor con archivos propios, el wrapper acepta un archivo NUP, archivos NSP/XCI individuales (resuelve su carpeta contenedora) o una carpeta con los paquetes y actualizaciones; para NSP/XCI se pasan las claves propias mediante --keys. También admite carpetas dump extraídas y ofrece --check para revisar dependencias. También admite una carpeta dump extraída. Consulta [docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md](docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md). La compilación del motor requiere un host Linux x86_64 con las dependencias Android/NDK, .NET y Python que comprueba DroidPlay Core.
 
 ## Rama de migración
 
