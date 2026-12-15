@@ -70,7 +70,7 @@ python3 scripts/build_spark_droid_android.py \
   --sdk "$ANDROID_HOME"
 ```
 
-Para NSP/XCI, pasa la carpeta que contiene los paquetes y tus propias claves:
+Para NSP/XCI, puedes pasar un archivo individual (el wrapper toma su carpeta contenedora) o la carpeta que contiene los paquetes y tus propias claves:
 
 ```bash
 python3 scripts/build_spark_droid_android.py \
