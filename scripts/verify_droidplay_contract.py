@@ -68,7 +68,8 @@ require('android:name="android.app.lib_name" android:value="nxloader"' in manife
 require('android:process=":game"' in manifest and 'android:screenOrientation="sensorLandscape"' in manifest, "host aislado en proceso horizontal")
 require('jniLibs.srcDir("src/main/jniLibs")' in gradle, "Gradle incluye bibliotecas ARM64 del motor")
 require("private fun launchNativeGame()" in main and 'putExtra("game", TITLE_ID)' in main, "launcher pasa Title ID al loader nativo")
-require("if (!loader.isFile || !host.isFile)" in main, "arranque bloqueado si faltan bibliotecas nativas")
+require('libadrenotools.so' in main and 'libhook_impl.so' in main and 'libmain_hook.so' in main,
+        "launcher inspecciona y exige bibliotecas auxiliares Vulkan antes de iniciar")
 
 require("El teléfono no descifra ni convierte el NUP por sí mismo" in main, "la UI aclara que el NUP se procesa en el host de compilación")
 require("API ${Build.VERSION.SDK_INT}" in preflight, "diagnóstico muestra el número real de Android API")
@@ -80,7 +81,8 @@ require('TITLE_ID = "010035F022078000"' in wrapper, "wrapper fija exclusivamente
 require('PACKAGE_VERSION = "v327680"' in wrapper, "wrapper fija exclusivamente el paquete 2.0.76")
 require('"--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"' in wrapper,
         "builder se ejecuta con Title ID y versión exactos, sin instalar launcher genérico")
-require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper, "wrapper exige host y loader ARM64")
+require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper and 'DRIVER_LIBS' in wrapper,
+        "wrapper incorpora host, loader y bibliotecas auxiliares Vulkan ARM64")
 require('source.suffix.lower() != ".nup"' in wrapper and '"--keys"' in wrapper,
         "NUP procesado sin exigir prod.keys; claves opcionales solo para otros dumps")
 require('hosts" / TITLE_ID / HOST_NAME' in wrapper and 'loader" / LOADER_NAME' in wrapper,
