@@ -74,6 +74,20 @@ class ResolveInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Formato individual"):
             builder.resolve_input(file, None)
 
+    def test_offline_build_does_not_install_generic_launcher(self):
+        command = builder.make_builder_command(
+            Path("builder.py"), self.root / "owned.nup", "nup", None, None, None
+        )
+        self.assertIn("--no-push", command)
+        self.assertNotIn("--serial", command)
+
+    def test_serial_build_enables_android_assisted_decode_without_no_push(self):
+        command = builder.make_builder_command(
+            Path("builder.py"), self.root / "owned.nup", "nup", None, None, "DEVICE123"
+        )
+        self.assertEqual(command[command.index("--serial") + 1], "DEVICE123")
+        self.assertNotIn("--no-push", command)
+
     def test_data_zip_has_manifest_and_real_newline_defaults(self):
         work = self.root / "build"
         game = work / "extract" / builder.PACKAGE_VERSION
