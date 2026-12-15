@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         createUi()
         restoreSelection()
         addLog("Spark-Droid iniciado · " + TITLE_ID + " · perfil " + VERSION)
-        addLog("DroidPlay Core seleccionado como motor base; la integración con este launcher todavía está pendiente.")
+        addLog("Motor DroidPlay Core: compilación host e importación ZIP integradas parcialmente; compatibilidad del juego aún pendiente de prueba real.")
     }
 
     private fun createUi() {
@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
         body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
         body.addView(card("COMPATIBILIDAD", "Perfil DroidPlay Core específico encontrado. El perfil reporta pruebas en Mac hasta el tutorial; Sparking! ZERO en Android aún no está verificado. La prueba en este dispositivo será experimental."))
-        body.addView(card("FORMATO NUP", "DroidPlay Core admite un contenedor .nup que puede reunir juego base, actualización y DLC. Selecciónalo como paquete base; no añadas por separado los mismos contenidos. Esta app solo lo copia por ahora: aún no lo procesa ni lo convierte."))
+        body.addView(card("FORMATO NUP", "DroidPlay Core admite un contenedor .nup que puede reunir juego base, actualización y DLC. El builder lo procesa en un equipo compatible y genera un ZIP preparado; Spark-Droid importa ese ZIP. El teléfono no descifra ni convierte el NUP por sí mismo."))
         status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
         body.addView(status)
         body.addView(section("ARCHIVOS DEL JUEGO"))
@@ -195,7 +195,7 @@ class MainActivity : Activity() {
                 }
                 base = uri
                 addLog("Base seleccionada: " + name(uri))
-                if (extension(uri) == "nup") addLog("NUP reconocido como contenedor único. La copia local no lo convierte; falta ejecutar el builder de DroidPlay Core en un host compatible.")
+                if (extension(uri) == "nup") addLog("NUP reconocido como contenedor único. Para prepararlo, usa el builder de DroidPlay Core en un equipo compatible y después importa aquí el ZIP resultante.")
             }
             UPDATE -> {
                 val uri = selected.first()
@@ -266,7 +266,7 @@ class MainActivity : Activity() {
             (!romfsImage.isFile && !romfsFolder.isDirectory)) {
             status.text = "Estado: faltan datos preparados para 2.0.76"
             addLog("Inicio cancelado: faltan code/, game.json o RomFS.img/RomFS en " + gameRoot.absolutePath)
-            addLog("La importación del paquete de datos preparado todavía no está integrada.")
+            addLog("Importa el ZIP generado por scripts/build_spark_droid_android.py para instalar los datos preparados.")
             return
         }
 
@@ -393,7 +393,7 @@ class MainActivity : Activity() {
                     status.text = "Estado: copia local preparada; contenido sin verificar"
                     addLog("Copia local creada: " + folder.absolutePath)
                     addLog("La copia es solo staging; todavía no hay inspector ni motor integrado.")
-                    if (files.any { extension(it.uri) == "nup" }) addLog("Se copió un NUP sin modificar. No se extrajo ni se convirtió a ExeFS/RomFS; esa etapa depende del pipeline DroidPlay Core aún no conectado.")
+                    if (files.any { extension(it.uri) == "nup" }) addLog("Se copió un NUP sin modificar. Esta copia no lo convierte; el procesamiento se realiza en el equipo de compilación con DroidPlay Core.")
                 }
             } catch (error: Exception) {
                 runOnUiThread {
