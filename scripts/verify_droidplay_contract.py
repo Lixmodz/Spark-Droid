@@ -79,12 +79,15 @@ require("aún pendiente" in main or "todavía está pendiente" in main or "todav
 wrapper = (ROOT / "scripts" / "build_spark_droid_android.py").read_text(encoding="utf-8")
 require('TITLE_ID = "010035F022078000"' in wrapper, "wrapper fija exclusivamente Sparking! ZERO")
 require('PACKAGE_VERSION = "v327680"' in wrapper, "wrapper fija exclusivamente el paquete 2.0.76")
-require('"--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"' in wrapper,
-        "builder se ejecuta con Title ID y versión exactos, sin instalar launcher genérico")
+require('"--title-id", TITLE_ID' in wrapper and '"--package", PACKAGE_VERSION' in wrapper and '"--no-push"' in wrapper,
+        "builder usa los argumentos reales del CLI upstream, con Title ID/versión y sin instalar la app genérica")
+require('".nup"' in wrapper and '".nsp"' in wrapper and '".xci"' in wrapper and '"--keys"' in wrapper,
+        "wrapper admite NUP y carpetas NSP/XCI con claves locales cuando corresponde")
+require('"--progress", "json"' in wrapper, "builder emite progreso estructurado")
 require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper and 'DRIVER_LIBS' in wrapper,
         "wrapper incorpora host, loader y bibliotecas auxiliares Vulkan ARM64")
-require('source.suffix.lower() != ".nup"' in wrapper and '"--keys"' in wrapper,
-        "NUP procesado sin exigir prod.keys; claves opcionales solo para otros dumps")
+require('is_nup = source.is_file() and source.suffix.lower() == ".nup"' in wrapper,
+        "NUP no requiere prod.keys; NSP/XCI usa claves locales")
 require('hosts" / TITLE_ID / HOST_NAME' in wrapper and 'loader" / LOADER_NAME' in wrapper,
         "wrapper toma host y loader desde las rutas reales de la biblioteca DroidPlay")
 require("Spark-Droid-Sparking-Zero-2.0.76-data.zip" in wrapper and "spark-droid-package.json" in wrapper,
