@@ -41,40 +41,67 @@ def add_file(archive: zipfile.ZipFile, source: Path, arc_name: str) -> None:
     archive.write(source, arc_name)
 
 
-def make_data_package(work: Path, output: Path) -> None:
-    game = work / "extract" / PACKAGE_VERSION
-    patched = work / f"patched_android_{PACKAGE_VERSION}"
-    font = work / "font"
-    spv = work / "spv"
-    aoc = work / "aoc"
-    romfs = game / "RomFS.img"
-    if not romfs.is_file():
-        candidate = game / "RomFS"
-        if candidate.is_dir():
-            romfs = candidate
-        else:
-            raise RuntimeError(f"No se encontró RomFS para {PACKAGE_VERSION} en {game}")
-    if not (patched / "main.fixups.tsv").is_file():
-        raise RuntimeError(f"El código Android no quedó preparado: falta {patched / 'main.fixups.tsv'}")
-    if not (game / "control.nacp").is_file():
-        raise RuntimeError(f"Falta control.nacp en la extracción {game}")
+def make_data_package(work: Path, output: Path, prepared_root: Path | None = None) -> None:
+    if prepared_root is not None:
+        root = prepared_root
+        code, font, spv, aoc = (root / n for n in ("code", "font", "spv", "aoc"))
+        game_json, defaults = root / "game.json", root / "defaults.txt"
+        romfs = root / "RomFS.img"
+        if not romfs.is_file():
+            candidate = root / "RomFS"
+            if candidate.is_dir():
+                romfs = candidate
+            else:
+                raise RuntimeError(f"No se encontró RomFS en los datos extraídos del teléfono: {root}")
+        if not game_json.is_file():
+            raise RuntimeError(f"Falta game.json en los datos extraídos: {root}")
+        meta = json.loads(game_json.read_text(encoding="utf-8"))
+        if meta.get("title_id") != TITLE_ID or meta.get("version") != PACKAGE_VERSION:
+            raise RuntimeError("Los datos extraídos del teléfono no coinciden con el Title ID/versión fijados.")
+    else:
+        game = work / "extract" / PACKAGE_VERSION
+        code, font, spv, aoc = (p for p in (
+            work / f"patched_android_{PACKAGE_VERSION}", work / "font", work / "spv", work / "aoc"
+        ))
+        romfs = game / "RomFS.img"
+        if not romfs.is_file():
+            candidate = game / "RomFS"
+            if candidate.is_dir():
+                romfs = candidate
+            else:
+                raise RuntimeError(f"No se encontró RomFS para {PACKAGE_VERSION} en {game}")
+        if not (game / "control.nacp").is_file():
+            raise RuntimeError(f"Falta control.nacp en la extracción {game}")
+        meta = {
+            "title_id": TITLE_ID,
+            "name": "DRAGON BALL: Sparking! ZERO",
+            "version": PACKAGE_VERSION,
+            "display": DISPLAY_VERSION,
+            "romfs_bytes": romfs.stat().st_size if romfs.is_file() else None,
+        }
+        game_json = None
+        defaults = None
 
-    meta = {
-        "title_id": TITLE_ID,
-        "name": "DRAGON BALL: Sparking! ZERO",
-        "version": PACKAGE_VERSION,
-        "display": DISPLAY_VERSION,
-        "romfs_bytes": romfs.stat().st_size if romfs.is_file() else None,
-    }
+    if not (code / "main.fixups.tsv").is_file():
+        raise RuntimeError(f"El código Android no quedó preparado: falta {code / 'main.fixups.tsv'}")
+    if not font.is_dir():
+        raise RuntimeError(f"Falta la carpeta de fuentes del motor: {font}")
+
     output.parent.mkdir(parents=True, exist_ok=True)
     temp_zip = output.with_suffix(output.suffix + ".partial")
     temp_zip.unlink(missing_ok=True)
     try:
         with zipfile.ZipFile(temp_zip, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
             archive.writestr("spark-droid-package.json", json.dumps(meta, indent=2))
-            archive.writestr("game.json", json.dumps(meta, indent=2))
-            archive.writestr("defaults.txt", "")
-            add_tree(archive, patched, "code")
+            if game_json and game_json.is_file():
+                add_file(archive, game_json, "game.json")
+            else:
+                archive.writestr("game.json", json.dumps(meta, indent=2))
+            if defaults and defaults.is_file():
+                add_file(archive, defaults, "defaults.txt")
+            else:
+                archive.writestr("defaults.txt", "DM_LANG=en-US\\n")
+            add_tree(archive, code, "code")
             add_tree(archive, font, "font")
             if spv.is_dir():
                 add_tree(archive, spv, "spv")
@@ -85,7 +112,7 @@ def make_data_package(work: Path, output: Path) -> None:
             else:
                 add_tree(archive, romfs, "RomFS")
             for optional in ("icon.jpg", "control.nacp"):
-                candidate = game / optional
+                candidate = (prepared_root / optional) if prepared_root is not None else (work / "extract" / PACKAGE_VERSION / optional)
                 if candidate.is_file():
                     add_file(archive, candidate, optional)
         temp_zip.replace(output)
@@ -100,6 +127,7 @@ def main() -> int:
     ap.add_argument("--input", required=True, type=Path, help="NUP propio o carpeta que lo contiene")
     ap.add_argument("--keys", type=Path, help="prod.keys propia (no necesaria para NUP)")
     ap.add_argument("--sdk", type=Path, help="Android SDK")
+    ap.add_argument("--serial", help="dispositivo Android conectado; permite al motor descifrar shaders Oodle usando temporalmente DroidPlay upstream")
     ap.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     ap.add_argument("--output", type=Path, default=Path("build/spark-droid-runtime"))
     a = ap.parse_args()
@@ -132,7 +160,11 @@ def main() -> int:
     env["TITLE_ID"] = TITLE_ID
 
     command = [sys.executable, str(builder), str(source),
-               "--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"]
+               "--title-id", TITLE_ID, "--package", PACKAGE_VERSION]
+    if a.serial:
+        command += ["--serial", a.serial]
+    else:
+        command += ["--no-push"]
     # A NUP/dump is unencrypted and the upstream builder explicitly does not need keys.
     # Keep optional keys out of the invocation for NUP input.
     if keys and (source.is_dir() or source.suffix.lower() != ".nup"):
@@ -156,8 +188,22 @@ def main() -> int:
 
     work = source.parent if source.is_file() else source
     work = work / f"{TITLE_ID}_build"
+    prepared_root = None
+    if a.serial:
+        sdk_root = a.sdk.expanduser().resolve() if a.sdk else Path(
+            env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT") or ""
+        )
+        adb = (sdk_root / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")) if str(sdk_root) else None
+        adb_command = str(adb) if adb and adb.is_file() else shutil.which("adb")
+        if not adb_command:
+            raise RuntimeError("Se pidió --serial pero no se encontró adb en Android SDK/PATH.")
+        prepared_root = output / "prepared-phone-data"
+        if prepared_root.exists():
+            shutil.rmtree(prepared_root)
+        remote = f"/sdcard/Android/data/org.nxnative.android/files/games/{TITLE_ID}"
+        run([adb_command, "-s", a.serial, "pull", remote, str(prepared_root)], cwd=project, env=env)
     package_zip = output / "Spark-Droid-Sparking-Zero-2.0.76-data.zip"
-    make_data_package(work, package_zip)
+    make_data_package(work, package_zip, prepared_root)
 
     run([str(project / "gradlew"), ":app:assembleDebug"], cwd=project, env=env)
     apk = project / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
