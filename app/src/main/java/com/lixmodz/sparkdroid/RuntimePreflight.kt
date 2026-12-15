@@ -25,7 +25,7 @@ object RuntimePreflight {
             Check(
                 "Android API",
                 apiSupported,
-                "API \${Build.VERSION.SDK_INT}; DroidPlay Android requiere un dispositivo compatible."
+                "API ${Build.VERSION.SDK_INT}; DroidPlay Android requiere un dispositivo compatible."
             ),
             Check(
                 "Loader Vulkan del sistema",
