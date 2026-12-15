@@ -9,8 +9,8 @@ Launcher Android vertical dedicado a **DRAGON BALL: Sparking! ZERO** (Nintendo S
 | Campo | Valor |
 |---|---|
 | Juego | DRAGON BALL: Sparking! ZERO |
-| Title ID | \`010035F022078000\` |
-| Perfil | \`vendor/droidplay-core/dm/games/010035F022078000\` |
+| Title ID | `010035F022078000` |
+| Perfil | `vendor/droidplay-core/dm/games/010035F022078000` |
 | Actualización de referencia del perfil | 2.0.76 (v327680) |
 | Motor | DroidPlay Core |
 | Motor gráfico | Vulkan |
@@ -22,14 +22,14 @@ La versión 2.0.76 es la referencia que declara el perfil, no una exigencia conf
 ## Qué toma de ComT-Deluxe
 
 - Submódulo DroidPlay Core fijado a un commit reproducible.
-- Pipeline de compilación Android de \`scripts/build_android_from_nsp.py\`.
+- Pipeline de compilación Android de `scripts/build_android_from_nsp.py`.
 - Perfil dedicado de Sparking! ZERO y sus ajustes de Unreal Engine 5.1.1.
 - Validación automatizada de la revisión upstream y de los archivos del perfil.
 - Reglas BYOG: los archivos del juego y las claves permanecen fuera del repositorio.
 
 ## Qué se conserva de Spark-Droid
 
-- Identidad de paquete \`com.lixmodz.sparkdroid\`.
+- Identidad de paquete `com.lixmodz.sparkdroid`.
 - Launcher propio, vertical y con marca Spark-Droid.
 - Selectores y estado local de los archivos.
 - Diagnósticos explícitos: detectado, preparado y probado no son el mismo estado.
@@ -51,14 +51,14 @@ Por eso esta rama no marca el juego como «compatible» ni promete 60/120 FPS. L
 
 La CI verifica el submódulo y el perfil y compila el launcher Spark-Droid por separado. Eso valida la app de interfaz, no el runtime completo ni el juego.
 
-\`\`\`bash
+```bash
 git clone --recurse-submodules -b migration/comt-deluxe-droidplay-sparking-zero https://github.com/Lixmodz/Spark-Droid.git
 cd Spark-Droid
 python3 scripts/verify_droidplay_contract.py
-\`\`\`
+```
 
 Para preparar el motor con archivos propios, consulta [docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md](docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md). La compilación del motor requiere un host Linux x86_64 con las dependencias Android/NDK, .NET y Python que comprueba DroidPlay Core.
 
 ## Rama de migración
 
-\`migration/comt-deluxe-droidplay-sparking-zero\` es una rama de trabajo independiente. No modifica \`main\`, no fusiona el PR anterior y no elimina la rama nx2arm existente en el historial.
+`migration/comt-deluxe-droidplay-sparking-zero` es una rama de trabajo independiente. No modifica `main`, no fusiona el PR anterior y no elimina la rama nx2arm existente en el historial.
