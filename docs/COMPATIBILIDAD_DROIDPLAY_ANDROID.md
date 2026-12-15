@@ -73,5 +73,7 @@ python3 scripts/build_spark_droid_android.py \
   --sdk "$ANDROID_HOME"
 ```
 
-No se pasa `--keys` al usar un NUP. El archivo `prod.keys` solo se necesita si se prepara otro tipo de dump cifrado compatible con el builder upstream. El wrapper genera dos archivos locales en `build/spark-droid-runtime/`: `Spark-Droid-2.0.76-runtime.apk` y `Spark-Droid-Sparking-Zero-2.0.76-data.zip`. Instala la APK y luego importa el ZIP desde el launcher.
+No se pasa `--keys` al usar un NUP. Si el juego requiere descifrar shaders Oodle que no están ya preparados en el host, se puede conectar un Android con depuración USB y ejecutar con `--serial NUMERO_DE_DISPOSITIVO`. **Ese modo instala temporalmente la app upstream `org.nxnative.android` como herramienta auxiliar y copia allí los datos para poder extraerlos**; no reemplaza Spark-Droid, pero deja esa app auxiliar instalada. El wrapper extrae los datos y crea el ZIP para el launcher propio.
+
+El wrapper genera dos archivos locales en `build/spark-droid-runtime/`: `Spark-Droid-2.0.76-runtime.apk` y `Spark-Droid-Sparking-Zero-2.0.76-data.zip`. Instala la APK y luego importa el ZIP desde el launcher. La compilación y la exportación aún deben probarse con el NUP propio; no se considera funcional hasta que el juego abra el menú principal en el POCO.
 
