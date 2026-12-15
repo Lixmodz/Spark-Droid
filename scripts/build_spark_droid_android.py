@@ -100,7 +100,7 @@ def make_data_package(work: Path, output: Path, prepared_root: Path | None = Non
             if defaults and defaults.is_file():
                 add_file(archive, defaults, "defaults.txt")
             else:
-                archive.writestr("defaults.txt", "DM_LANG=en-US\\n")
+                archive.writestr("defaults.txt", "DM_LANG=en-US\n")
             add_tree(archive, code, "code")
             add_tree(archive, font, "font")
             if spv.is_dir():
