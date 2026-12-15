@@ -70,9 +70,9 @@ require('jniLibs.srcDir("src/main/jniLibs")' in gradle, "Gradle incluye bibliote
 require("private fun launchNativeGame()" in main and 'putExtra("game", TITLE_ID)' in main, "launcher pasa Title ID al loader nativo")
 require("if (!loader.isFile || !host.isFile)" in main, "arranque bloqueado si faltan bibliotecas nativas")
 
-require("no lo procesa ni lo convierte" in main, "la UI no afirma que NUP ya se convierta")
+require("El teléfono no descifra ni convierte el NUP por sí mismo" in main, "la UI aclara que el NUP se procesa en el host de compilación")
 require("API ${Build.VERSION.SDK_INT}" in preflight, "diagnóstico muestra el número real de Android API")
-require("todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
+require("aún pendiente" in main or "todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
         "launcher no presenta la integración como terminada")
 
 wrapper = (ROOT / "scripts" / "build_spark_droid_android.py").read_text(encoding="utf-8")
@@ -81,7 +81,20 @@ require('PACKAGE_VERSION = "v327680"' in wrapper, "wrapper fija exclusivamente e
 require('"--title-id", TITLE_ID, "--package", PACKAGE_VERSION, "--no-push"' in wrapper,
         "builder se ejecuta con Title ID y versión exactos, sin instalar launcher genérico")
 require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper, "wrapper exige host y loader ARM64")
-require("prod.keys" in wrapper and "no sube" not in wrapper.lower(), "wrapper requiere claves locales sin codificarlas en el repositorio")
+require('source.suffix.lower() != ".nup"' in wrapper and '"--keys"' in wrapper,
+        "NUP procesado sin exigir prod.keys; claves opcionales solo para otros dumps")
+require('hosts" / TITLE_ID / HOST_NAME' in wrapper and 'loader" / LOADER_NAME' in wrapper,
+        "wrapper toma host y loader desde las rutas reales de la biblioteca DroidPlay")
+require("Spark-Droid-Sparking-Zero-2.0.76-data.zip" in wrapper and "spark-droid-package.json" in wrapper,
+        "builder exporta un ZIP de datos con manifiesto")
+installer = (ROOT / "app" / "src" / "main" / "java" / "com" / "lixmodz" / "sparkdroid" / "PreparedPackageInstaller.kt").read_text(encoding="utf-8")
+require("PreparedPackageInstaller.install" in main, "launcher conecta el importador ZIP")
+require('optString("title_id") != TITLE_ID' in installer and 'optString("version") != VERSION' in installer,
+        "importador valida Title ID y versión exactos")
+require('code/main.fixups.tsv' in installer and 'RomFS.img' in installer,
+        "importador valida código Android y RomFS antes de instalar")
+require('normalized.split(\'/\').any { it == ".." || it == "." }' in installer,
+        "importador bloquea rutas ZIP inseguras")
 
 require('val gameRoot = java.io.File(getExternalFilesDir(null), "games/$TITLE_ID")' in main,
         "launcher comprueba el directorio de datos privado del juego")
