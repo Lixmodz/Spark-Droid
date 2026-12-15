@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Verify Spark-Droid's pinned DroidPlay Core source and Sparking! ZERO profile."""
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM = ROOT / "vendor" / "droidplay-core"
+EXPECTED = "f9c4792d9a86ba67381562739c069f40d037943f"
+GAME_ID = "010035F022078000"
+
+def require(ok: bool, message: str) -> None:
+    if not ok:
+        raise SystemExit("FAIL: " + message)
+    print("OK: " + message)
+
+require(UPSTREAM.is_dir(), "submodule vendor/droidplay-core inicializado")
+actual = subprocess.check_output(
+    ["git", "-C", str(UPSTREAM), "rev-parse", "HEAD"], text=True
+).strip()
+require(actual == EXPECTED, f"DroidPlay Core fijado en {EXPECTED}")
+
+profile = UPSTREAM / "dm" / "games" / GAME_ID
+game_tsv = profile / "game.tsv"
+profile_readme = profile / "README.md"
+builder = UPSTREAM / "scripts" / "build_android_from_nsp.py"
+android_loader = UPSTREAM / "dm" / "android" / "loader.c"
+android_build = UPSTREAM / "dm" / "android" / "CMakeLists.txt"
+apk_builder = UPSTREAM / "dm" / "android" / "tools" / "build_apk.py"
+
+for path, label in (
+    (game_tsv, "perfil game.tsv de Sparking! ZERO"),
+    (profile_readme, "informe de compatibilidad del perfil"),
+    (builder, "pipeline Android build_android_from_nsp.py"),
+    (android_loader, "loader Android nativo"),
+    (android_build, "CMake del host Android"),
+    (apk_builder, "empaquetador APK Android"),
+):
+    require(path.is_file(), label + " presente")
+
+tsv = game_tsv.read_text(encoding="utf-8")
+report = profile_readme.read_text(encoding="utf-8")
+require("title_id\t" + GAME_ID in tsv, "Title ID del perfil coincide")
+require("build\tv327680\t2.0.76" in tsv, "perfil de referencia 2.0.76")
+require("shader_groups\tGlobalShaderCache=global #Engine/=engine #SparkingZERO/=game" in tsv,
+        "grupos de shaders Unreal declarados")
+require("Unreal Engine 5.1.1" in report, "perfil identifica Unreal Engine 5.1.1")
+require("plays on the Mac" in report, "informe identifica la prueba Mac")
+require("no IPA has been built" in report, "informe no declara prueba iOS terminada")
+require("f9c4792d9a86ba67381562739c069f40d037943f" in (ROOT / "config" / "game.json").read_text(encoding="utf-8"),
+        "config Spark-Droid fija la misma revisión")
+
+manifest = (ROOT / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+gradle = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+main = (ROOT / "app" / "src" / "main" / "java" / "com" / "lixmodz" / "sparkdroid" / "MainActivity.kt").read_text(encoding="utf-8")
+require('applicationId = "com.lixmodz.sparkdroid"' in gradle, "identidad propia de Spark-Droid conservada")
+require('android:screenOrientation="portrait"' in manifest, "launcher vertical conservado")
+require("DroidPlay Core" in main, "launcher informa del motor seleccionado")
+require("todavía está pendiente" in main or "todavía falta" in main or "aún falta" in main,
+        "launcher no presenta la integración como terminada")
+print("PASS: fuente Android y perfil encontrados. Esto NO certifica que Sparking! ZERO funcione en Android.")
