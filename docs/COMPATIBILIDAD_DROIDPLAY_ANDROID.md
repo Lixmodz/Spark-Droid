@@ -21,7 +21,7 @@ El builder upstream es `vendor/droidplay-core/scripts/build_android_from_nsp.py`
 - **Archivo NUP**: se procesa directamente y no requiere `prod.keys`.
 - **Carpeta dump extraída**: no requiere claves.
 
-El wrapper de Spark-Droid ya fue adaptado para aceptar el archivo NUP o la carpeta que contiene NSP/XCI/dump. No se acepta un NSP/XCI individual como argumento: selecciona la carpeta que contiene los paquetes, igual que el builder upstream.
+El wrapper de Spark-Droid acepta un NUP individual o una carpeta con un único NUP. Para NSP/XCI admite tanto un archivo individual (resuelve automáticamente su carpeta contenedora) como una carpeta con el juego base y sus actualizaciones. En ambos casos NSP/XCI requiere `--keys`. También admite una carpeta dump extraída. No mezcles NUP y NSP/XCI en la misma carpeta. El comando `--check` ejecuta la comprobación de dependencias del builder upstream sin procesar archivos del juego.
 
 El wrapper llama al CLI real con la entrada posicional, `--title-id 010035F022078000`, `--package v327680`, `--no-push` y `--progress json`. Las claves solo se pasan cuando la entrada no es un NUP. La compilación se ejecuta en un host Linux x86_64 compatible con las dependencias upstream; el launcher Android no descifra ni convierte los paquetes.
 
