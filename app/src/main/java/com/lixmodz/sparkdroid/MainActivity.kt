@@ -200,10 +200,26 @@ class MainActivity : Activity() {
             addLog("Inicio cancelado: se requieren libnxloader.so y " + host.name + " dentro del APK.")
             return
         }
+
+        // DroidPlay reads the prepared game below the app-specific external files directory.
+        // Never start a NativeActivity with only the libraries: that would be a false launch.
+        val gameRoot = java.io.File(getExternalFilesDir(null), "games/$TITLE_ID")
+        val code = java.io.File(gameRoot, "code")
+        val gameJson = java.io.File(gameRoot, "game.json")
+        val romfsImage = java.io.File(gameRoot, "RomFS.img")
+        val romfsFolder = java.io.File(gameRoot, "RomFS")
+        if (!gameRoot.isDirectory || !code.isDirectory || !gameJson.isFile ||
+            (!romfsImage.isFile && !romfsFolder.isDirectory)) {
+            status.text = "Estado: faltan datos preparados para 2.0.76"
+            addLog("Inicio cancelado: faltan code/, game.json o RomFS.img/RomFS en " + gameRoot.absolutePath)
+            addLog("La importación del paquete de datos preparado todavía no está integrada.")
+            return
+        }
+
         val intent = Intent(this, android.app.NativeActivity::class.java).apply {
             putExtra("game", TITLE_ID)
         }
-        addLog("Solicitando NativeActivity para Title ID " + TITLE_ID + ". El host aún debe encontrar el contenido preparado.")
+        addLog("Solicitando NativeActivity para Sparking! ZERO · versión fijada 2.0.76.")
         startActivity(intent)
     }
 
