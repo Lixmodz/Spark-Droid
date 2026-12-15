@@ -142,7 +142,7 @@ class MainActivity : Activity() {
             BASE -> {
                 val uri = selected.first()
                 if (!hasSupportedExtension(uri)) {
-                    addLog("Formato no admitido para la base: " + name(uri) + ". Usa NSP o XCI.")
+                    addLog("Formato no admitido para la base: " + name(uri) + ". Usa NSP, XCI o NUP.")
                     return
                 }
                 base = uri
