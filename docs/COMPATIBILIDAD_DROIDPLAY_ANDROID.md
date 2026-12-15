@@ -19,13 +19,17 @@ DroidPlay Core sí contiene backend Android Vulkan, loader nativo, empaquetador 
 
 `vendor/droidplay-core/scripts/build_android_from_nsp.py`
 
-El pipeline reutiliza extracción, reescritura de módulos, compilación del host ARM64, shaders SPIR-V y empaquetado. Requiere un host de compilación Linux x86_64 y las dependencias enumeradas por `--check` (Python, .NET, Android SDK/NDK, CMake y herramientas nativas).
+El pipeline reutiliza extracción, reescritura de módulos, compilación del host ARM64, shaders SPIR-V y empaquetado. Acepta una carpeta NSP/XCI o un contenedor `.nup` como entrada; el NUP se procesa en el host de compilación, no se convierte dentro del launcher Android. Requiere un host de compilación Linux x86_64 y las dependencias enumeradas por `--check` (Python, .NET, Android SDK/NDK, CMake y herramientas nativas).
 
 Que exista el backend Android no demuestra que el perfil específico de Sparking! ZERO ya esté validado en Android. Se deben revisar especialmente el tamaño de memoria reservado, el reemplazo del asignador Unreal, los shaders inline y el comportamiento de la cola NVN.
 
 ## Estado de la migración del launcher
 
-Esta rama cambia la referencia del submódulo a DroidPlay Core y conserva el proyecto Android Spark-Droid. El launcher aún no está conectado al ciclo de vida del host DroidPlay: los selectores y el staging no deben confundirse con una importación/compilación real. El botón de ejecución debe permanecer bloqueado hasta integrar el inspector, la preparación y el arranque real.
+Esta rama cambia la referencia del submódulo a DroidPlay Core y conserva el proyecto Android Spark-Droid. El selector de juego base y el explorador de carpetas ya admiten `.nup`; los selectores separados de actualización y DLC siguen limitados a NSP/XCI. El staging solo copia el contenedor sin modificarlo: no extrae, no convierte a ExeFS/RomFS y no compila el juego.
+
+La inspección del código upstream confirma el puente que falta: el APK del motor incluye un `NativeActivity` (`GameActivity`) que carga `libnxloader.so`; el loader lee el extra de Intent `game` (Title ID de 16 dígitos) y abre `libdmhost_<Title ID>.so`. El host Android espera los archivos del juego bajo el directorio externo privado de la app, en `games/<Title ID>/`, y escribe `log.txt` y `env.txt` allí. La integración debe añadir esa actividad nativa y sus bibliotecas al paquete `com.lixmodz.sparkdroid`, conservar `MainActivity` como launcher vertical y pasar el Title ID validado al iniciar `GameActivity`. No basta con copiar el APK genérico upstream, porque su manifiesto y su actividad Launcher pertenecen al paquete `org.nxnative.android`.
+
+El launcher aún no está conectado al ciclo de vida del host DroidPlay: los selectores y el staging no deben confundirse con una importación/compilación real. El botón de ejecución debe permanecer bloqueado hasta integrar el inspector, la preparación y el arranque real.
 
 No se debe reemplazar la interfaz Spark-Droid por la interfaz genérica upstream. La integración final deberá conservar el paquete `com.lixmodz.sparkdroid`, el launcher vertical y su biblioteca propia, conectando los servicios del motor por debajo.
 
@@ -43,6 +47,7 @@ No se debe reemplazar la interfaz Spark-Droid por la interfaz genérica upstream
 - Perfil del juego encontrado: **sí**.
 - Código de backend Android Vulkan: **sí**.
 - Perfil Sparking! ZERO probado en Android: **no demostrado**.
+- Selector y staging de NUP en Spark-Droid: **admitido como copia local, sin conversión**.
 - Launcher Spark-Droid ya integrado con el host: **pendiente**.
 - Juego funcional en el POCO F7 Ultra: **pendiente de prueba real**.
 
