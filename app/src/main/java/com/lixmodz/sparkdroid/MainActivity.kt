@@ -42,7 +42,7 @@ class MainActivity : Activity() {
         createUi()
         restoreSelection()
         addLog("Spark-Droid iniciado · " + TITLE_ID + " · perfil " + VERSION)
-        addLog("Motor nx2Arm pendiente: todavía no se inspeccionan ni ejecutan archivos.")
+        addLog("DroidPlay Core seleccionado como motor base; la integración con este launcher todavía está pendiente.")
     }
 
     private fun createUi() {
@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         body.addView(label("DRAGON BALL: Sparking! ZERO", 17, Color.rgb(104, 220, 255), true))
         body.addView(label("Nintendo Switch · ARM64 · Vulkan", 13, Color.LTGRAY))
         body.addView(card("PERFIL", "Title ID de referencia: " + TITLE_ID + "\nVersión de referencia: " + VERSION + "\n60 FPS: referencia del perfil, no benchmark"))
-        body.addView(card("COMPATIBILIDAD", "NO PORTADO A ANDROID en la lista upstream arm-quick. Existe un perfil, pero no una configuración Android confirmada. Un intento futuro sería experimental; no se garantiza que arranque."))
+        body.addView(card("COMPATIBILIDAD", "Perfil DroidPlay Core específico encontrado. El perfil reporta pruebas en Mac hasta el tutorial; Sparking! ZERO en Android aún no está verificado. La prueba en este dispositivo será experimental."))
         status = label("Estado: esperando archivos", 14, Color.YELLOW, true)
         body.addView(status)
         body.addView(section("ARCHIVOS DEL JUEGO"))
@@ -77,13 +77,13 @@ class MainActivity : Activity() {
         folderLabel = label("Carpeta del juego: no seleccionada", 14, Color.LTGRAY); body.addView(folderLabel)
         body.addView(button("Seleccionar carpeta del juego") { pickFolder() })
         body.addView(section("VALIDACIÓN"))
-        body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. El inspector real de nx2arm requiere integrar primero su entorno Linux, porter Python y herramientas nativas. Consulta docs/INTEGRACION_NX2ARM.md.", 13, Color.LTGRAY))
+        body.addView(label("La selección de archivos no confirma Title ID, versión, integridad ni compatibilidad. La inspección real requiere integrar el pipeline de DroidPlay Core, su entorno de compilación y el puente Android. Consulta docs/COMPATIBILIDAD_DROIDPLAY_ANDROID.md.", 13, Color.LTGRAY))
         body.addView(button("Diagnóstico estático del motor") { diagnoseRuntime() })
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
         body.addView(button("Preparar / Jugar · motor pendiente") {
             status.text = "Estado: motor no integrado"
-            addLog("Inicio bloqueado: falta integrar el entorno, inspector y motor nx2arm.")
+            addLog("Inicio bloqueado: DroidPlay Core está fijado como motor base, pero aún falta conectar su runtime y el perfil Android al launcher Spark-Droid.")
         })
         body.addView(section("REGISTRO"))
         log = label("", 12, Color.rgb(190, 205, 225)); body.addView(log)
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         checks.forEach { check ->
             addLog((if (check.passed) "[OK] " else "[FALTA] ") + check.name + ": " + check.detail)
         }
-        addLog("Este diagnóstico no inicia EnvironmentSetup ni confirma que el guest esté listo; el host nx2arm aún debe integrarse.")
+        addLog("Este diagnóstico no inicia EnvironmentSetup ni confirma que el guest esté listo; el host DroidPlay Core aún debe integrarse.")
         status.text = "Estado: diagnóstico estático $passed/${checks.size}; motor aún no integrado"
     }
 
