@@ -86,8 +86,10 @@ require('".nup"' in wrapper and '".nsp"' in wrapper and '".xci"' in wrapper and 
 require('"--progress", "json"' in wrapper, "builder emite progreso estructurado")
 require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper and 'DRIVER_LIBS' in wrapper,
         "wrapper incorpora host, loader y bibliotecas auxiliares Vulkan ARM64")
-require('is_nup = source.is_file() and source.suffix.lower() == ".nup"' in wrapper,
-        "NUP no requiere prod.keys; NSP/XCI usa claves locales")
+require("def resolve_input(" in wrapper and '"--check"' in wrapper and 'PACKAGE_EXTENSIONS = {".nsp", ".xci", ".nup"}' in wrapper,
+        "wrapper normaliza NUP, NSP/XCI y ofrece comprobación de dependencias")
+require('return folder, "packages"' in wrapper and 'return source, "nup"' in wrapper,
+        "archivos individuales NSP/XCI se resuelven a su carpeta y NUP se procesa sin claves")
 require('hosts" / TITLE_ID / HOST_NAME' in wrapper and 'loader" / LOADER_NAME' in wrapper,
         "wrapper toma host y loader desde las rutas reales de la biblioteca DroidPlay")
 require("Spark-Droid-Sparking-Zero-2.0.76-data.zip" in wrapper and "spark-droid-package.json" in wrapper,
