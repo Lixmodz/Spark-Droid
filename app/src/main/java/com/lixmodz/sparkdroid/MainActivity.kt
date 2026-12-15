@@ -83,10 +83,8 @@ class MainActivity : Activity() {
         body.addView(button("Diagnóstico estático del motor") { diagnoseRuntime() })
         body.addView(button("Comprobar selección") { validate() })
         body.addView(button("Preparar copia local · usa espacio adicional") { prepareLocalCopy() })
-        body.addView(button("Preparar / Jugar · motor pendiente") {
-            status.text = "Estado: motor no integrado"
-            addLog("Inicio bloqueado: DroidPlay Core está fijado como motor base, pero aún falta conectar su runtime y el perfil Android al launcher Spark-Droid.")
-        })
+        body.addView(button("Comprobar runtime nativo ARM64") { inspectNativeRuntime() })
+        body.addView(button("Iniciar juego · experimental") { launchNativeGame() })
         body.addView(section("REGISTRO"))
         log = label("", 12, Color.rgb(190, 205, 225)); body.addView(log)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -173,6 +171,40 @@ class MainActivity : Activity() {
         saveSelection()
         refreshLabels()
         status.text = "Estado: archivos seleccionados; contenido aún sin verificar"
+    }
+
+    private fun nativeLibraryPath(name: String): java.io.File =
+        java.io.File(applicationInfo.nativeLibraryDir, name)
+
+    private fun inspectNativeRuntime() {
+        val loader = nativeLibraryPath("libnxloader.so")
+        val host = nativeLibraryPath("libdmhost_$TITLE_ID.so")
+        val loaderOk = loader.isFile
+        val hostOk = host.isFile
+        addLog((if (loaderOk) "[OK] " else "[FALTA] ") + "libnxloader.so: " + loader.absolutePath)
+        addLog((if (hostOk) "[OK] " else "[FALTA] ") + host.name + ": " + host.absolutePath)
+        if (loaderOk && hostOk) {
+            status.text = "Estado: bibliotecas nativas presentes; falta validar datos del juego"
+            addLog("Bibliotecas encontradas. Esto no confirma que el host arranque ni que el contenido esté preparado.")
+        } else {
+            status.text = "Estado: runtime nativo incompleto"
+            addLog("No se inicia el juego: faltan bibliotecas ARM64 generadas por el builder DroidPlay Core.")
+        }
+    }
+
+    private fun launchNativeGame() {
+        val loader = nativeLibraryPath("libnxloader.so")
+        val host = nativeLibraryPath("libdmhost_$TITLE_ID.so")
+        if (!loader.isFile || !host.isFile) {
+            status.text = "Estado: runtime nativo no instalado"
+            addLog("Inicio cancelado: se requieren libnxloader.so y " + host.name + " dentro del APK.")
+            return
+        }
+        val intent = Intent(this, android.app.NativeActivity::class.java).apply {
+            putExtra("game", TITLE_ID)
+        }
+        addLog("Solicitando NativeActivity para Title ID " + TITLE_ID + ". El host aún debe encontrar el contenido preparado.")
+        startActivity(intent)
     }
 
     private fun diagnoseRuntime() {
