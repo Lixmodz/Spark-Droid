@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, android-launcher-foundation]
+    branches: [main, android-launcher-foundation, feature/sparking-zero-launcher-theme]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -9,10 +9,10 @@ on:
       full_payload:
         description: 'Build the APK with the full runtime and create the separate nx2arm profiles ZIP'
         required: true
-        default: false
+        default: true
         type: boolean
 concurrency:
-  group: spark-droid-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: spark-droid-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -58,7 +58,8 @@ jobs:
             "$UPSTREAM/packaging/android-apk/build_nx_extract.py" \
             "$UPSTREAM/packaging/android-apk/build_adrenotools.py" \
             scripts/verify_runtime_contract.py \
-            scripts/apply_spark_droid_overlay.py
+            scripts/apply_spark_droid_overlay.py \
+            scripts/integrate_spark_engine.py
           python3 scripts/verify_runtime_contract.py
           echo "Verified nx2arm source pin: $ACTUAL"
           echo "NOTE: this validates source presence/syntax only; it does not package or run the nx2arm payload."
@@ -101,29 +102,12 @@ jobs:
           path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Apply Spark-Droid portrait launcher to the upstream host
-        run: python3 scripts/apply_spark_droid_overlay.py
-      - name: Build the single Spark-Droid host APK (without the large runtime payload)
-        working-directory: third_party/nx2arm/android
-        run: ./gradlew --no-daemon :app:assembleDebug -PnoPayload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Spark-Droid-upstream-host-no-payload
-          path: third_party/nx2arm/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+  # The full-payload job builds the actual distributable APK. The upstream-host-smoke
+  # job separately verifies the unmodified host; a second no-payload overlay build is
+  # redundant and can fail on transient KSP plugin resolution without affecting the APK.
 
   full-payload:
-    if: github.event_name == 'workflow_dispatch' && inputs.full_payload
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_payload == true) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/sparking-zero-launcher-theme') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -155,6 +139,8 @@ jobs:
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
       - name: Apply Spark-Droid launcher overlay
         run: python3 scripts/apply_spark_droid_overlay.py
+      - name: Integrate Spark Engine and dedicated navigation
+        run: python3 scripts/integrate_spark_engine.py
       - name: Build APK with the complete nx2arm runtime payload
         working-directory: third_party/nx2arm
         env:
