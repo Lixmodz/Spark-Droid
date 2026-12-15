@@ -15,7 +15,7 @@
             android:process=":game"
             android:taskAffinity="com.lixmodz.sparkdroid.game"
             android:screenOrientation="sensorLandscape"
-            android:theme="@android:style/Theme.Material.NoTitleBar.Fullscreen"
+            android:theme="@style/SparkGameTheme"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density">
             <meta-data android:name="android.app.lib_name" android:value="nxloader" />
         </activity>
