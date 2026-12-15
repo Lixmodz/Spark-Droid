@@ -77,10 +77,10 @@ python3 scripts/build_spark_droid_android.py \
 Si el builder se detiene porque necesita decodificar Oodle con el teléfono, vuelve a ejecutar con el dispositivo conectado y su serial ADB:
 
 ```bash
-python3 scripts/build_spark_droid_android.py \\
-  --core ./vendor/droidplay-core \\
-  --input /ruta/a/tu-juego.nup \\
-  --serial TU_SERIAL_ADB \\
+python3 scripts/build_spark_droid_android.py \
+  --core ./vendor/droidplay-core \
+  --input /ruta/a/tu-juego.nup \
+  --serial TU_SERIAL_ADB \
   --sdk "$ANDROID_HOME"
 ```
 
