@@ -130,7 +130,7 @@ def main() -> int:
     if keys and not keys.is_file():
         ap.error(f"No existe el archivo de claves indicado: {keys}")
     if source.is_dir():
-        package_files = [p for p in source.iterdir() if p.is_file() and p.suffix.lower() in {".nsp", ".xci", ".nup", ".nsz"}]
+        package_files = [p for p in source.iterdir() if p.is_file() and p.suffix.lower() in {".nsp", ".xci", ".nup"}]
         is_dump = (source / "010035F022078000").is_dir() or any(p.is_dir() for p in source.iterdir())
         if package_files and not keys and not any(p.suffix.lower() == ".nup" for p in package_files):
             ap.error("La carpeta contiene NSP/XCI cifrados: indica --keys con tus propias prod.keys.")
