@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         checks.forEach { check ->
             addLog((if (check.passed) "[OK] " else "[FALTA] ") + check.name + ": " + check.detail)
         }
-        addLog("Este diagnóstico no inicia EnvironmentSetup ni confirma que el guest esté listo; el host DroidPlay Core aún debe integrarse.")
+        addLog("Este diagnóstico solo comprueba datos estáticos del dispositivo; no inicializa ni valida el runtime DroidPlay Core.")
         status.text = "Estado: diagnóstico estático $passed/${checks.size}; motor aún no integrado"
     }
 
