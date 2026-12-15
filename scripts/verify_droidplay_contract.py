@@ -88,6 +88,8 @@ require('libdmhost_' in wrapper and 'libnxloader.so' in wrapper and 'DRIVER_LIBS
         "wrapper incorpora host, loader y bibliotecas auxiliares Vulkan ARM64")
 require("def resolve_input(" in wrapper and '"--check"' in wrapper and 'PACKAGE_EXTENSIONS = {".nsp", ".xci", ".nup"}' in wrapper,
         "wrapper normaliza NUP, NSP/XCI y ofrece comprobación de dependencias")
+require("def make_builder_command(" in wrapper and '"--serial", serial' in wrapper and '"--no-push"' in wrapper,
+        "wrapper separa el modo sin teléfono del modo Oodle asistido por ADB")
 require('return folder, "packages"' in wrapper and 'return source, "nup"' in wrapper,
         "archivos individuales NSP/XCI se resuelven a su carpeta y NUP se procesa sin claves")
 require('hosts" / TITLE_ID / HOST_NAME' in wrapper and 'loader" / LOADER_NAME' in wrapper,
