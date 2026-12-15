@@ -88,7 +88,7 @@ class ResolveInputTests(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             self.assertIn("spark-droid-package.json", archive.namelist())
             self.assertIn("code/main.fixups.tsv", archive.namelist())
-            self.assertEqual(archive.read("defaults.txt"), b"DM_LANG=en-US\\n")
+            self.assertEqual(archive.read("defaults.txt"), b"DM_LANG=en-US\n")
 
 
 if __name__ == "__main__":
