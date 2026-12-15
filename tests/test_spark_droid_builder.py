@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "build_spark_droid_android.py"
 SPEC = importlib.util.spec_from_file_location("spark_builder", SCRIPT)
@@ -72,6 +73,22 @@ class ResolveInputTests(unittest.TestCase):
         self.touch(file)
         with self.assertRaisesRegex(ValueError, "Formato individual"):
             builder.resolve_input(file, None)
+
+    def test_data_zip_has_manifest_and_real_newline_defaults(self):
+        work = self.root / "build"
+        game = work / "extract" / builder.PACKAGE_VERSION
+        (game / "RomFS.img").parent.mkdir(parents=True)
+        self.touch(game / "RomFS.img")
+        self.touch(game / "control.nacp")
+        code = work / ("patched_android_" + builder.PACKAGE_VERSION)
+        self.touch(code / "main.fixups.tsv")
+        self.touch(work / "font" / "standard.ttf")
+        output = self.root / "prepared.zip"
+        builder.make_data_package(work, output)
+        with zipfile.ZipFile(output) as archive:
+            self.assertIn("spark-droid-package.json", archive.namelist())
+            self.assertIn("code/main.fixups.tsv", archive.namelist())
+            self.assertEqual(archive.read("defaults.txt"), b"DM_LANG=en-US\\n")
 
 
 if __name__ == "__main__":
