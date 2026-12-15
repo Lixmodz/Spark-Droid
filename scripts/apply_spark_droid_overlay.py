@@ -181,7 +181,7 @@ env_build_source, start_count = re.subn(
     count=1,
 )
 if start_count != 1:
-    throw new Error("Could not install the bounded Runtime state machine; pattern mismatch");
+    raise SystemExit("[spark-overlay] ERROR: could not install the bounded Runtime state machine; pattern mismatch")
 ENV_BUILD_SOURCE.write_text(env_build_source, encoding="utf-8")
 
 def fail(message: str) -> None:
